@@ -3,3 +3,4 @@ dist
 .env
 # Local domain glossary (kept out of version control)
 CONTEXT.md
+coverage

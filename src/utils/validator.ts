@@ -31,6 +31,13 @@ export class Validator {
                 throw new BadRequestException(this.getErrors(errors).join(', '));
             }
             if (source === 'body') {
+                // Class fields the client did not send can exist as own `undefined`
+                // properties (define semantics). Drop them so updates never wipe fields.
+                for (const key of Object.keys(instance)) {
+                    if ((instance as Record<string, unknown>)[key] === undefined) {
+                        delete (instance as Record<string, unknown>)[key];
+                    }
+                }
                 request.body = instance;
             }
             next();

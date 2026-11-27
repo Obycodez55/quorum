@@ -1,5 +1,6 @@
 import dotenv from 'dotenv';
 import type { SignOptions } from 'jsonwebtoken';
+import type { EmailTransportName } from '../utils/email-transport';
 
 dotenv.config();
 
@@ -18,6 +19,7 @@ const config = {
     jwtSecret: process.env.JWT_SECRET || 'dev-only-insecure-secret',
     jwtExpiration: (process.env.JWT_EXPIRATION || '30d') as SignOptions['expiresIn'],
     cookieName: 'organization-token',
+    emailTransport: (process.env.EMAIL_TRANSPORT || 'brevo') as EmailTransportName,
 };
 
 export default config;
