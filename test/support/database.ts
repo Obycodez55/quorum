@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll } from 'vitest';
 import mongoose from 'mongoose';
 import { MongoMemoryReplSet } from 'mongodb-memory-server';
 import { memoryTransport } from '../../src/utils/email-transport';
+import { resetRateLimits } from '../../src/utils/rate-limit';
 
 /**
  * Gives the calling test file its own one-node in-memory replica set (so
@@ -21,6 +22,7 @@ export function useTestDatabase(): void {
         const collections = await mongoose.connection.db!.collections();
         await Promise.all(collections.map((collection) => collection.deleteMany({})));
         memoryTransport.clear();
+        resetRateLimits();
     });
 
     afterAll(async () => {

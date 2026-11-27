@@ -1,5 +1,3 @@
-import crypto from 'crypto';
-import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import { EmailService } from '../../utils/email';
 import { OrganizationLoginDto } from './auth.dto';
@@ -7,6 +5,7 @@ import { OrganizationService } from '../organization/organization.service';
 import { UnauthorizedException } from '../../utils/exceptions';
 import { LoginCode } from './login-code.model';
 import config from '../../config/config';
+import { compareSecret, generateOtp, hashSecret } from '../../utils/crypto';
 
 const CODE_TTL_MINUTES = 10;
 const MAX_CODE_ATTEMPTS = 5;
@@ -40,8 +39,8 @@ export class AuthService {
 
     private async sendLoginCode(email: string, organizationName: string) {
         await LoginCode.deleteMany({ email });
-        const code = crypto.randomInt(100000, 1000000).toString();
-        const hashedCode = await bcrypt.hash(code, 10);
+        const code = generateOtp();
+        const hashedCode = await hashSecret(code);
         await LoginCode.create({
             email,
             code: hashedCode,
@@ -67,7 +66,7 @@ export class AuthService {
             throw new UnauthorizedException('Code expired');
         }
 
-        const isMatch = await bcrypt.compare(code, loginCode.code);
+        const isMatch = await compareSecret(code, loginCode.code);
         if (!isMatch) {
             loginCode.attempts += 1;
             if (loginCode.attempts >= MAX_CODE_ATTEMPTS) {
