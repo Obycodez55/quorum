@@ -116,11 +116,35 @@ Admin sign-in is a two-step, passwordless flow:
 
 ## Configuration
 
-`src/config/config.ts` is the only file that reads `process.env`. Everything else imports `config`. Every variable is listed in [`.env.example`](../.env.example). In production the app refuses to start without `JWT_SECRET`.
+`src/config/config.ts` is the only file that reads `process.env`. Everything else imports the frozen `config` object. Every variable is listed in [`.env.example`](../.env.example).
+
+- `loadConfig(env)` is a pure function: an `EnvDto` (class-validator) checks each variable, then cross-variable rules apply (what production requires, which email transport is allowed where). It throws a `ConfigError` listing **every** problem by variable name, never by value. Tests call it directly.
+- Importing `config` runs it against `process.env` (plus `.env`, except under `NODE_ENV=test`). An invalid config prints the list and exits 1 before anything else starts.
+- Production requires `MONGO_URI`, `JWT_SECRET` (at least 32 characters, not the example placeholder), `CORS_ORIGINS` and `EMAIL_TRANSPORT=brevo`.
+
+## Start-up and shutdown
+
+`app.ts` exports `createApp()`, which builds the Express app with no side effects. `index.ts` owns the process:
+
+1. config is validated on import;
+2. `connectDB()` connects (5 s server selection, no retry) and fails if the server is not a replica set, since transactions need one;
+3. the server listens.
+
+On SIGTERM or SIGINT it stops accepting connections, lets in-flight requests finish, disconnects MongoDB and exits 0. It force-exits with 1 after 10 s, or at once on a second signal. An unhandled rejection or uncaught exception runs the same shutdown with exit code 1.
+
+`GET /api/health` is 200 `{ db: "up" }` while MongoDB is connected and 503 `{ db: "down" }` otherwise.
+
+Locally, `pnpm db:up` runs MongoDB 8 in Docker as the single-node replica set `rs0` (see `docker-compose.yml`). Tests start their own in-memory replica set instead.
 
 ## Email
 
-`EmailService.sendEmail({ to, subject, template, data })` renders `templates/<template>.ejs` and sends it through Brevo. Add a new email by adding a template. Do not build HTML in code.
+`EmailService.sendEmail({ to, subject, template, data })` renders `templates/<template>.ejs` and hands `{ to, subject, html }` to an `EmailTransport` chosen by `EMAIL_TRANSPORT`:
+
+- `brevo` sends through the Brevo API (required in production);
+- `memory` keeps an outbox that tests read (for example, login codes);
+- `console` prints the email to the terminal, development only.
+
+Add a new email by adding a template. Do not build HTML in code.
 
 ## Adding a feature module
 

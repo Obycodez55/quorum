@@ -8,7 +8,7 @@ import { HttpStatus } from '../../utils/http-enum';
 const COOKIES_OPTIONS: CookieOptions = {
     httpOnly: true,
     secure: config.nodeEnv === 'production',
-    maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
+    maxAge: config.jwtExpirationMs, // the cookie lives exactly as long as the JWT inside it
     sameSite: 'strict',
 };
 

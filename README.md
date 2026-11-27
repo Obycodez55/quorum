@@ -22,6 +22,8 @@ pnpm db:up             # MongoDB 8 as a single-node replica set on 127.0.0.1:270
 pnpm dev
 ```
 
+If something else already listens on 27017 (for example a Homebrew `mongod`), stop it, or run `MONGO_PORT=27018 pnpm db:up` and use port 27018 in `MONGO_URI`.
+
 The API listens on `http://localhost:3000/api`.
 
 | Script           | What it does                                             |

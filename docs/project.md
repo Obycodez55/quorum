@@ -65,7 +65,7 @@ Why the model looks like this (changes from the first sketch):
 
 ## Security rules and integrity constraints
 
-- **Hash every secret.** Passwords and OTPs are stored as bcrypt hashes (cost 10 or higher). The plain value exists only in the email and is never stored or logged.
+- **Hash every secret.** Passwords and OTPs are stored as bcrypt hashes (cost 10 or higher). The plain value exists only in the email and is never stored or logged. The one exception is the development-only `console` email transport, which prints emails (codes included) to the developer's terminal; config validation refuses it outside `NODE_ENV=development`.
 - **Use `crypto` for anything secret.** `Math.random` must not produce passwords, OTPs or session codes.
 - **Never return a hash.** Secret fields use `select: false`, and responses return explicit shapes.
 - **Enforce the voting window on the server.** Every vote request checks `startDate <= now <= endDate`. Hiding a button is not a control.
