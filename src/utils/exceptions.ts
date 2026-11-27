@@ -65,3 +65,19 @@ export class ConflictException extends BaseException {
         this.reason = 'Conflict';
     }
 }
+
+export class PayloadTooLargeException extends BaseException {
+    constructor(message: string) {
+        super(message);
+        this.status = HttpStatus.PAYLOAD_TOO_LARGE;
+        this.reason = 'Payload Too Large';
+    }
+}
+
+export class TooManyRequestsException extends BaseException {
+    constructor(message = 'Too many requests, try again later') {
+        super(message);
+        this.status = HttpStatus.TOO_MANY_REQUESTS;
+        this.reason = 'Too Many Requests';
+    }
+}
