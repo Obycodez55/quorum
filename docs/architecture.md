@@ -48,11 +48,13 @@ A feature owns everything about itself inside its module folder. Code shared by 
 
 ```text
 request
-  -> helmet, cors, json/urlencoded body parsing, cookie-parser   (app.ts)
+  -> request id + pino-http logging, cors, helmet,
+     json body parsing (100 kb), cookie-parser                   (app.ts)
   -> /api router                                                 (routes.ts)
   -> module router                                               (<feature>.routes.ts)
        -> AuthGuard.authorise()         reads + verifies the JWT cookie, sets req.organization
        -> AuthGuard.ownsOrganization()  route param must be the signed-in org ("me" allowed)
+       -> validateObjectId('name')      400 "Invalid name" unless the param is a 24-char hex id (after the guard, so "me" is resolved)
        -> Validator.validate(Dto)       400 on bad input, replaces req.body with the DTO instance
        -> controller method
             -> service method(s)
@@ -62,6 +64,10 @@ request
 ```
 
 Unknown routes under `/api` throw `NotFoundException`.
+
+- **Request ids:** an incoming `X-Request-Id` matching `[A-Za-z0-9_-]{1,64}` is kept, anything else is replaced by `crypto.randomUUID()`. It is echoed in the response header and is on every log line of the request (`request.log`, `request.id`).
+- **Logging:** one `pino` logger (`utils/logger.ts`): JSON in production, `pino-pretty` in development, silent in tests, level from `LOG_LEVEL`. Request lines carry method, path (no query string), status, response time and requestId, never headers or bodies. Cookie, authorization and set-cookie headers and any `password`, `code`, `otp`, `token` or `secret` field are redacted. 5xx is logged at `error`, 4xx at `warn`, `/api/health` at `debug`. Use `request.log` in request code and the shared logger elsewhere; never `console.*`.
+- **CORS:** only origins listed in `CORS_ORIGINS` get CORS headers (with credentials). Requests without an `Origin` pass.
 
 ## Layer rules
 
@@ -93,7 +99,8 @@ getThing = async (req: Request, res: Response) => { ... }
 
 - Throw a class from `utils/exceptions.ts` (`BadRequestException`, `UnauthorizedException`, `ForbiddenException`, `NotFoundException`, `ConflictException`, `InternalServerException`). Express 5 forwards thrown errors and rejected promises to the error handler. No `try/catch` is needed just to call `next(err)`.
 - The error handler sends the message and reason of these exceptions to the client.
-- Any other error is logged and answered with a generic 500. Internal details never leave the server.
+- The error handler also maps a Mongoose `CastError` to `400 "Invalid id"`, an unparseable JSON body to `400 "Malformed JSON body"` and an oversized body to `413 "Request body too large"`.
+- Any other error is logged at `error` with its stack and request id, and answered with a generic 500 `{ message: "Something went wrong", data: { requestId } }`. Internal details never leave the server.
 
 ## Responses
 

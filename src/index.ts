@@ -2,11 +2,9 @@ import type { Server } from 'http';
 import { createApp } from './app';
 import config from './config/config';
 import { connectDB, disconnectDB } from './config/db';
+import log from './utils/logger';
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
-
-// eslint-disable-next-line no-console -- replaced by the pino logger (#6)
-const log = { info: console.log, error: console.error };
 
 let server: Server | undefined;
 let shuttingDown = false;
@@ -14,7 +12,7 @@ let shuttingDown = false;
 /** Stops accepting connections, lets in-flight requests finish, then disconnects MongoDB. */
 async function shutdown(reason: string, exitCode: number): Promise<void> {
     if (shuttingDown) {
-        log.error(`${reason} during shutdown, exiting now`);
+        log.fatal(`${reason} during shutdown, exiting now`);
         process.exit(1);
     }
     shuttingDown = true;
@@ -35,7 +33,7 @@ async function shutdown(reason: string, exitCode: number): Promise<void> {
         }
         await disconnectDB();
     } catch (error) {
-        log.error('Error during shutdown', error);
+        log.error({ err: error }, 'Error during shutdown');
         exitCode = 1;
     }
     process.exit(exitCode);
@@ -55,15 +53,15 @@ async function main(): Promise<void> {
 process.on('SIGTERM', () => void shutdown('SIGTERM', 0));
 process.on('SIGINT', () => void shutdown('SIGINT', 0));
 process.on('unhandledRejection', (reason) => {
-    log.error('Unhandled promise rejection', reason);
+    log.fatal({ err: reason }, 'Unhandled promise rejection');
     void shutdown('unhandledRejection', 1);
 });
 process.on('uncaughtException', (error) => {
-    log.error('Uncaught exception', error);
+    log.fatal({ err: error }, 'Uncaught exception');
     void shutdown('uncaughtException', 1);
 });
 
 main().catch((error: unknown) => {
-    log.error('Start-up failed', error);
+    log.fatal({ err: error }, 'Start-up failed');
     void shutdown('start-up failure', 1);
 });
