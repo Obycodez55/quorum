@@ -1,24 +1,41 @@
 import jwt from 'jsonwebtoken';
 import config from "../config/config";
-import { UnauthorizedException } from "./exceptions";
+import { ForbiddenException, UnauthorizedException } from "./exceptions";
 import { NextFunction, Request, Response } from 'express';
 
 export class AuthGuard {
 
-    authorise = () => async (request: Request, resposne: Response, next: NextFunction) => {
-        const token = request.cookies[config.cookieName];
-        const { email, id } = await this.validateToken(token);
-        (request as any).organization = {
-            email,
-            id
+    authorise = () => (request: Request, _response: Response, next: NextFunction) => {
+        const token = request.cookies?.[config.cookieName];
+        if (!token) {
+            throw new UnauthorizedException('Not authenticated');
+        }
+        const { email, id } = this.validateToken(token);
+        request.organization = { email, id };
+        next();
+    }
+
+    /**
+     * Lets a request through only when the `:organizationId` route param is the
+     * signed-in organization (or the alias "me"). Must run after `authorise()`.
+     */
+    ownsOrganization = () => (request: Request, _response: Response, next: NextFunction) => {
+        const { organizationId } = request.params;
+        const self = request.organization;
+        if (!self) {
+            throw new UnauthorizedException('Not authenticated');
+        }
+        if (organizationId === 'me') {
+            request.params.organizationId = self.id;
+        } else if (organizationId !== self.id) {
+            throw new ForbiddenException('You can only access your own organization');
         }
         next();
     }
 
-    private async validateToken(token: string) {
+    private validateToken(token: string) {
         try {
-            const decoded = jwt.verify(token, config.jwtSecret);
-            return decoded as { email: string, id: string };
+            return jwt.verify(token, config.jwtSecret) as { email: string, id: string };
         } catch (error) {
             throw new UnauthorizedException('Invalid token');
         }

@@ -24,7 +24,7 @@ export class EmailService {
     private async renderTemplate(template: string, data: any): Promise<string> {
         try {
             const templatePath = path.join(__dirname, '../../templates', `${template}.ejs`);
-            return ejs.renderFile(templatePath, data);
+            return await ejs.renderFile(templatePath, data);
         } catch (error) {
             throw new InternalServerException('Failed to render template');
         }

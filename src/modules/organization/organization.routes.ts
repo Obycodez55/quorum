@@ -12,11 +12,11 @@ const organizationController = new OrganizationController(organizationService);
 const validator = new Validator();
 const authGuard = new AuthGuard();
 
-
+const ownOrganization = [authGuard.authorise(), authGuard.ownsOrganization()];
 
 router.post('/', validator.validate(CreateOrganizationDto), organizationController.createOrganization);
-router.get('/:organizationId', authGuard.authorise(), organizationController.getOrganizationById);
-router.put('/:organizationId', validator.validate(UpdateOrganizationDto), authGuard.authorise(), organizationController.updateOrganization);
-router.delete('/:organizationId', authGuard.authorise(), organizationController.deleteOrganization);
+router.get('/:organizationId', ...ownOrganization, organizationController.getOrganizationById);
+router.put('/:organizationId', ...ownOrganization, validator.validate(UpdateOrganizationDto), organizationController.updateOrganization);
+router.delete('/:organizationId', ...ownOrganization, organizationController.deleteOrganization);
 
 export default router;

@@ -1,16 +1,19 @@
+import crypto from 'crypto';
+import bcrypt from 'bcrypt';
+import jwt from 'jsonwebtoken';
 import { EmailService } from "../../utils/email";
 import { OrganizationLoginDto } from "./auth.dto";
 import { OrganizationService } from "../organization/organization.service";
 import { UnauthorizedException } from "../../utils/exceptions";
 import { LoginCode } from "./login-code.model";
-import bcrypt from 'bcrypt';
-import jwt from 'jsonwebtoken';
 import config from "../../config/config";
 
-interface LoginResult {
-    emailSent: boolean;
-    token?: string;
-}
+const CODE_TTL_MINUTES = 10;
+const MAX_CODE_ATTEMPTS = 5;
+
+type LoginResult =
+    | { emailSent: true }
+    | { emailSent: false; token: string };
 
 export class AuthService {
     constructor(
@@ -21,7 +24,7 @@ export class AuthService {
     async organizationLogin({ email, code }: OrganizationLoginDto): Promise<LoginResult> {
         const organization = await this.organizationService.getOrganizationByEmail(email);
         if (!organization) {
-            throw new UnauthorizedException('Invalid email or password');
+            throw new UnauthorizedException('Invalid email or code');
         }
 
         if (!code) {
@@ -29,44 +32,52 @@ export class AuthService {
             return { emailSent: true };
         }
 
-        const isVerified = await this.verifyLoginCode(email, code);
-        if (!isVerified) {
-            throw new UnauthorizedException('Invalid code');
-        }
+        await this.verifyLoginCode(email, code);
 
-        const token = jwt.sign({ email, id: organization._id }, config.jwtSecret, { expiresIn: config.jwtExpiration });
+        const token = jwt.sign({ email, id: String(organization._id) }, config.jwtSecret, { expiresIn: config.jwtExpiration });
         return { emailSent: false, token };
     }
 
     private async sendLoginCode(email: string, organizationName: string) {
-        const expiresInMinutes = 10;
-
         await LoginCode.deleteMany({ email });
-        const code = Math.floor(100000 + Math.random() * 900000).toString();
+        const code = crypto.randomInt(100000, 1000000).toString();
         const hashedCode = await bcrypt.hash(code, 10);
         await LoginCode.create({
             email,
             code: hashedCode,
-            expiresAt: new Date(Date.now() + expiresInMinutes * 60 * 1000)
+            expiresAt: new Date(Date.now() + CODE_TTL_MINUTES * 60 * 1000)
         });
 
         await this.emailService.sendEmail({
             to: email,
             subject: 'Your Quorum login code',
             template: 'login-code',
-            data: { code, organizationName, expiresInMinutes }
+            data: { code, organizationName, expiresInMinutes: CODE_TTL_MINUTES }
         });
-        return { emailSent: true };
     }
 
-    private async verifyLoginCode(email: string, code: string): Promise<boolean> {
+    /** Throws unless the code is valid. A valid code is consumed so it cannot be reused. */
+    private async verifyLoginCode(email: string, code: string): Promise<void> {
         const loginCode = await LoginCode.findOne({ email });
         if (!loginCode) {
-            throw new UnauthorizedException('Invalid code');
+            throw new UnauthorizedException('Invalid email or code');
         }
         if (loginCode.expiresAt < new Date()) {
+            await loginCode.deleteOne();
             throw new UnauthorizedException('Code expired');
         }
-        return bcrypt.compare(code, loginCode.code);
+
+        const isMatch = await bcrypt.compare(code, loginCode.code);
+        if (!isMatch) {
+            loginCode.attempts += 1;
+            if (loginCode.attempts >= MAX_CODE_ATTEMPTS) {
+                await loginCode.deleteOne();
+                throw new UnauthorizedException('Too many attempts. Request a new code');
+            }
+            await loginCode.save();
+            throw new UnauthorizedException('Invalid email or code');
+        }
+
+        await loginCode.deleteOne();
     }
 }

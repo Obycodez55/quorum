@@ -3,30 +3,31 @@ import { OrganizationLoginDto } from "./auth.dto";
 import { AuthService } from "./auth.service";
 import config from "../../config/config";
 import { ResponseDto, ResponseStatus } from "../../dtos/response.dto";
+import { HttpStatus } from "../../utils/http-enum";
 
 
-const COOKIES_OPTIONS = {
+const COOKIES_OPTIONS: CookieOptions = {
     httpOnly: true,
     secure: config.nodeEnv === 'production',
     maxAge: 1000 * 60 * 60 * 24 * 30, // 30 days
     sameSite: 'strict',
-} as CookieOptions;
+};
 
 export class AuthController {
     constructor(private readonly authService: AuthService) { }
 
-    async login(req: Request<{}, {}, OrganizationLoginDto>, res: Response) {
+    login = async (req: Request<{}, {}, OrganizationLoginDto>, res: Response) => {
         const result = await this.authService.organizationLogin(req.body);
         if (result.emailSent) {
-            const response = new ResponseDto(ResponseStatus.SUCCESS, 'Login successful', result);
-            res.cookie(config.cookieName, result.token, COOKIES_OPTIONS);
-            return res.status(200).send(response);
+            return res.status(HttpStatus.OK).send(new ResponseDto(ResponseStatus.SUCCESS, 'Login code sent'));
         }
-        return res.status(200).send(new ResponseDto(ResponseStatus.SUCCESS, 'Login code sent'));
+        res.cookie(config.cookieName, result.token, COOKIES_OPTIONS);
+        return res.status(HttpStatus.OK).send(new ResponseDto(ResponseStatus.SUCCESS, 'Login successful'));
     }
 
-    async logout(req: Request, res: Response) {
-        res.clearCookie(config.cookieName);
-        return res.status(200).send(new ResponseDto(ResponseStatus.SUCCESS, 'Logout successful'));
+    logout = async (req: Request, res: Response) => {
+        const { maxAge, ...clearOptions } = COOKIES_OPTIONS;
+        res.clearCookie(config.cookieName, clearOptions);
+        return res.status(HttpStatus.OK).send(new ResponseDto(ResponseStatus.SUCCESS, 'Logout successful'));
     }
 }
