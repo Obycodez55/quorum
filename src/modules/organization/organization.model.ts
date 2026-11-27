@@ -8,10 +8,13 @@ export interface IOrganization extends Document {
     updatedAt: Date;
 }
 
-const organizationSchema = new Schema<IOrganization>({
-    name: { type: String, required: true },
-    email: { type: String, required: true, unique: true },
-    description: { type: String }
-}, { timestamps: true });
+const organizationSchema = new Schema<IOrganization>(
+    {
+        name: { type: String, required: true },
+        email: { type: String, required: true, unique: true },
+        description: { type: String },
+    },
+    { timestamps: true },
+);
 
 export const Organization = model<IOrganization>('Organization', organizationSchema);

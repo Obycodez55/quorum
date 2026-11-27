@@ -4,14 +4,14 @@ How each phase or feature goes from an idea to merged, verified code. Work is tr
 
 ## Tracking on GitHub
 
-| Thing | On GitHub |
-|---|---|
-| Feature (a phase, or a feature inside one) | An issue labelled `feature` and one `area:*` label |
-| Slice | A **sub-issue** of the feature issue, with its own acceptance criteria and one `area:*` label. Blocking order uses native issue dependencies. |
-| Backlog | An open issue labelled `needs-triage` (see [agents/triage-labels.md](agents/triage-labels.md)) |
-| Design | The feature issue's description, written after grilling (step 1) |
-| ADR | `docs/adr/NNNN-<decision>.md` |
-| Done | The issue is closed by the PR that `Fixes #n` it |
+| Thing                                      | On GitHub                                                                                                                                     |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Feature (a phase, or a feature inside one) | An issue labelled `feature` and one `area:*` label                                                                                            |
+| Slice                                      | A **sub-issue** of the feature issue, with its own acceptance criteria and one `area:*` label. Blocking order uses native issue dependencies. |
+| Backlog                                    | An open issue labelled `needs-triage` (see [agents/triage-labels.md](agents/triage-labels.md))                                                |
+| Design                                     | The feature issue's description, written after grilling (step 1)                                                                              |
+| ADR                                        | `docs/adr/NNNN-<decision>.md`                                                                                                                 |
+| Done                                       | The issue is closed by the PR that `Fixes #n` it                                                                                              |
 
 Area labels: `area:foundations`, `area:auth`, `area:organizations`, `area:sessions`, `area:accreditation`, `area:voting`, `area:results`, `area:ops`.
 
@@ -26,11 +26,11 @@ No design text is written before the grilling.
 - **Design.** Check the design against [architecture.md](architecture.md), [project.md](project.md) and the existing code.
 - **Record.** Write what the grilling and design settle on the feature issue as a comment. Name any open questions the interview could not answer on the issue too.
 - **Write the design into the issue description** once those questions are settled. The description replaces the candidate scope and is the spec for the feature. It states:
-  - the problem, who it is for, and what is out of scope;
-  - the design, checked against `docs/architecture.md`, with **exact numbers** (expiry windows, attempt limits, rate limits, retry counts, code lengths). "The architecture doc covers it" is not a decision;
-  - the alternatives considered, and why each lost;
-  - the effects on the data model, other modules, existing flows and API clients (the frontend repo);
-  - open questions, and the proposed breakdown into slices.
+    - the problem, who it is for, and what is out of scope;
+    - the design, checked against `docs/architecture.md`, with **exact numbers** (expiry windows, attempt limits, rate limits, retry counts, code lengths). "The architecture doc covers it" is not a decision;
+    - the alternatives considered, and why each lost;
+    - the effects on the data model, other modules, existing flows and API clients (the frontend repo);
+    - open questions, and the proposed breakdown into slices.
 
 Comments on the issue are the review. Nothing is sliced or built until the discussion has settled. Then:
 

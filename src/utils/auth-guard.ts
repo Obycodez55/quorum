@@ -1,10 +1,9 @@
 import jwt from 'jsonwebtoken';
-import config from "../config/config";
-import { ForbiddenException, UnauthorizedException } from "./exceptions";
+import config from '../config/config';
+import { ForbiddenException, UnauthorizedException } from './exceptions';
 import { NextFunction, Request, Response } from 'express';
 
 export class AuthGuard {
-
     authorise = () => (request: Request, _response: Response, next: NextFunction) => {
         const token = request.cookies?.[config.cookieName];
         if (!token) {
@@ -13,7 +12,7 @@ export class AuthGuard {
         const { email, id } = this.validateToken(token);
         request.organization = { email, id };
         next();
-    }
+    };
 
     /**
      * Lets a request through only when the `:organizationId` route param is the
@@ -31,11 +30,11 @@ export class AuthGuard {
             throw new ForbiddenException('You can only access your own organization');
         }
         next();
-    }
+    };
 
     private validateToken(token: string) {
         try {
-            return jwt.verify(token, config.jwtSecret) as { email: string, id: string };
+            return jwt.verify(token, config.jwtSecret) as { email: string; id: string };
         } catch (error) {
             throw new UnauthorizedException('Invalid token');
         }

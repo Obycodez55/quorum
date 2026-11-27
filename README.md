@@ -12,11 +12,11 @@ A multi-tenant online voting API. Organizations create elections, accredit voter
 - pnpm
 - MongoDB 7 running locally. On macOS with Homebrew:
 
-  ```bash
-  brew tap mongodb/brew
-  brew install mongodb-community@7.0
-  brew services start mongodb-community@7.0
-  ```
+    ```bash
+    brew tap mongodb/brew
+    brew install mongodb-community@7.0
+    brew services start mongodb-community@7.0
+    ```
 
 - A Brevo API key, only needed to actually send login emails
 
@@ -30,21 +30,21 @@ pnpm dev
 
 The API listens on `http://localhost:3000/api`.
 
-| Script       | What it does                                     |
-| ------------ | ------------------------------------------------ |
-| `pnpm dev`   | Compile in watch mode and restart on change      |
-| `pnpm build` | Install, clean and compile into `dist/`          |
-| `pnpm start` | Run the compiled server from `dist/`             |
+| Script       | What it does                                |
+| ------------ | ------------------------------------------- |
+| `pnpm dev`   | Compile in watch mode and restart on change |
+| `pnpm build` | Install, clean and compile into `dist/`     |
+| `pnpm start` | Run the compiled server from `dist/`        |
 
 ## API at a glance
 
-| Method | Path                              | Auth        | Purpose                                         |
-| ------ | --------------------------------- | ----------- | ----------------------------------------------- |
-| POST   | `/api/organizations`              | none        | Register an organization                        |
-| POST   | `/api/auth/login`                 | none        | `{ email }` sends a code; `{ email, code }` signs in (sets cookie) |
-| POST   | `/api/auth/logout`                | signed in   | Clear the session cookie                        |
-| GET    | `/api/organizations/:id` or `/me` | owner       | Fetch your organization                         |
-| PUT    | `/api/organizations/:id` or `/me` | owner       | Update name or description                      |
-| DELETE | `/api/organizations/:id` or `/me` | owner       | Delete your organization                        |
+| Method | Path                              | Auth      | Purpose                                                            |
+| ------ | --------------------------------- | --------- | ------------------------------------------------------------------ |
+| POST   | `/api/organizations`              | none      | Register an organization                                           |
+| POST   | `/api/auth/login`                 | none      | `{ email }` sends a code; `{ email, code }` signs in (sets cookie) |
+| POST   | `/api/auth/logout`                | signed in | Clear the session cookie                                           |
+| GET    | `/api/organizations/:id` or `/me` | owner     | Fetch your organization                                            |
+| PUT    | `/api/organizations/:id` or `/me` | owner     | Update name or description                                         |
+| DELETE | `/api/organizations/:id` or `/me` | owner     | Delete your organization                                           |
 
 All responses look like `{ "status": "success" | "error", "message": "...", "data": ... }`.

@@ -1,17 +1,16 @@
-import { HttpStatus } from "./http-enum";
+import { HttpStatus } from './http-enum';
 
 export abstract class BaseException extends Error {
     status?: number;
     reason?: string;
-  
+
     constructor(message: string) {
-      super(message);
-      Error.captureStackTrace(this, this.constructor);
+        super(message);
+        Error.captureStackTrace(this, this.constructor);
     }
-  }
+}
 
-export class HttpException extends BaseException{
-
+export class HttpException extends BaseException {
     constructor(status: number, message: string) {
         super(message);
         this.status = status;
@@ -35,7 +34,7 @@ export class NotFoundException extends BaseException {
     }
 }
 
-export class BadRequestException extends BaseException{
+export class BadRequestException extends BaseException {
     constructor(message: string) {
         super(message);
         this.status = HttpStatus.BAD_REQUEST;
@@ -43,7 +42,7 @@ export class BadRequestException extends BaseException{
     }
 }
 
-export class UnauthorizedException extends BaseException{
+export class UnauthorizedException extends BaseException {
     constructor(message: string) {
         super(message);
         this.status = HttpStatus.UNAUTHORIZED;
@@ -51,7 +50,7 @@ export class UnauthorizedException extends BaseException{
     }
 }
 
-export class ForbiddenException extends BaseException{
+export class ForbiddenException extends BaseException {
     constructor(message: string) {
         super(message);
         this.status = HttpStatus.FORBIDDEN;
@@ -59,7 +58,7 @@ export class ForbiddenException extends BaseException{
     }
 }
 
-export class ConflictException extends BaseException{
+export class ConflictException extends BaseException {
     constructor(message: string) {
         super(message);
         this.status = HttpStatus.CONFLICT;

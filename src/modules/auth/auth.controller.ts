@@ -1,10 +1,9 @@
-import { CookieOptions, Request, Response } from "express";
-import { OrganizationLoginDto } from "./auth.dto";
-import { AuthService } from "./auth.service";
-import config from "../../config/config";
-import { ResponseDto, ResponseStatus } from "../../dtos/response.dto";
-import { HttpStatus } from "../../utils/http-enum";
-
+import { CookieOptions, Request, Response } from 'express';
+import { OrganizationLoginDto } from './auth.dto';
+import { AuthService } from './auth.service';
+import config from '../../config/config';
+import { ResponseDto, ResponseStatus } from '../../dtos/response.dto';
+import { HttpStatus } from '../../utils/http-enum';
 
 const COOKIES_OPTIONS: CookieOptions = {
     httpOnly: true,
@@ -14,20 +13,26 @@ const COOKIES_OPTIONS: CookieOptions = {
 };
 
 export class AuthController {
-    constructor(private readonly authService: AuthService) { }
+    constructor(private readonly authService: AuthService) {}
 
     login = async (req: Request<{}, {}, OrganizationLoginDto>, res: Response) => {
         const result = await this.authService.organizationLogin(req.body);
         if (result.emailSent) {
-            return res.status(HttpStatus.OK).send(new ResponseDto(ResponseStatus.SUCCESS, 'Login code sent'));
+            return res
+                .status(HttpStatus.OK)
+                .send(new ResponseDto(ResponseStatus.SUCCESS, 'Login code sent'));
         }
         res.cookie(config.cookieName, result.token, COOKIES_OPTIONS);
-        return res.status(HttpStatus.OK).send(new ResponseDto(ResponseStatus.SUCCESS, 'Login successful'));
-    }
+        return res
+            .status(HttpStatus.OK)
+            .send(new ResponseDto(ResponseStatus.SUCCESS, 'Login successful'));
+    };
 
     logout = async (req: Request, res: Response) => {
         const { maxAge, ...clearOptions } = COOKIES_OPTIONS;
         res.clearCookie(config.cookieName, clearOptions);
-        return res.status(HttpStatus.OK).send(new ResponseDto(ResponseStatus.SUCCESS, 'Logout successful'));
-    }
+        return res
+            .status(HttpStatus.OK)
+            .send(new ResponseDto(ResponseStatus.SUCCESS, 'Logout successful'));
+    };
 }

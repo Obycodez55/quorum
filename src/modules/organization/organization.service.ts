@@ -1,7 +1,6 @@
-import { IOrganization, Organization } from "./organization.model";
-import { ConflictException, NotFoundException } from "../../utils/exceptions";
-import { CreateOrganizationDto, UpdateOrganizationDto } from "./organization.dto";
-
+import { IOrganization, Organization } from './organization.model';
+import { ConflictException, NotFoundException } from '../../utils/exceptions';
+import { CreateOrganizationDto, UpdateOrganizationDto } from './organization.dto';
 
 export class OrganizationService {
     async getOrganizationByEmail(email: string): Promise<IOrganization | null> {
@@ -25,7 +24,10 @@ export class OrganizationService {
         return organization.toObject();
     }
 
-    async updateOrganization(organizationId: string, organizationUpdate: UpdateOrganizationDto): Promise<IOrganization | null> {
+    async updateOrganization(
+        organizationId: string,
+        organizationUpdate: UpdateOrganizationDto,
+    ): Promise<IOrganization | null> {
         const existingOrganization = await Organization.findById(organizationId);
         if (!existingOrganization) {
             throw new NotFoundException('Organization not found');

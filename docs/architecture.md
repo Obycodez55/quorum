@@ -6,16 +6,16 @@ What we are building, and why, is in [project.md](project.md).
 
 ## Stack
 
-| Concern        | Choice                                    |
-| -------------- | ----------------------------------------- |
-| Runtime        | Node.js, TypeScript (`strict`), CommonJS  |
-| HTTP           | Express 5                                 |
-| Database       | MongoDB with Mongoose                     |
-| Validation     | `class-validator` + `class-transformer`   |
-| Auth           | JWT in an httpOnly cookie, bcrypt hashes  |
-| Email          | Brevo transactional API, EJS templates    |
-| Security headers / CORS | `helmet`, `cors`                 |
-| Package manager | pnpm                                     |
+| Concern                 | Choice                                   |
+| ----------------------- | ---------------------------------------- |
+| Runtime                 | Node.js, TypeScript (`strict`), CommonJS |
+| HTTP                    | Express 5                                |
+| Database                | MongoDB with Mongoose                    |
+| Validation              | `class-validator` + `class-transformer`  |
+| Auth                    | JWT in an httpOnly cookie, bcrypt hashes |
+| Email                   | Brevo transactional API, EJS templates   |
+| Security headers / CORS | `helmet`, `cors`                         |
+| Package manager         | pnpm                                     |
 
 ## Folder layout
 
@@ -65,13 +65,13 @@ Unknown routes under `/api` throw `NotFoundException`.
 
 ## Layer rules
 
-| Layer      | Does                                                                 | Must not                                              |
-| ---------- | -------------------------------------------------------------------- | ----------------------------------------------------- |
-| Route      | Wire a URL and method to middleware and one controller method        | Hold logic                                            |
-| Controller | Read `req`, call the service, pick the status code, send a `ResponseDto` | Query the database or hold business rules         |
-| Service    | Business rules, multi-step operations, throwing domain exceptions    | Touch `req`/`res` or anything else from Express       |
-| Model      | Schema, indexes, field-level validation, TS types                    | Hold behaviour beyond validation                      |
-| DTO        | Describe and validate one request shape                              | Be used as a database type                            |
+| Layer      | Does                                                                     | Must not                                        |
+| ---------- | ------------------------------------------------------------------------ | ----------------------------------------------- |
+| Route      | Wire a URL and method to middleware and one controller method            | Hold logic                                      |
+| Controller | Read `req`, call the service, pick the status code, send a `ResponseDto` | Query the database or hold business rules       |
+| Service    | Business rules, multi-step operations, throwing domain exceptions        | Touch `req`/`res` or anything else from Express |
+| Model      | Schema, indexes, field-level validation, TS types                        | Hold behaviour beyond validation                |
+| DTO        | Describe and validate one request shape                                  | Be used as a database type                      |
 
 ## Data access
 
@@ -100,7 +100,7 @@ getThing = async (req: Request, res: Response) => { ... }
 Every response body is a `ResponseDto`:
 
 ```json
-{ "status": "success", "message": "Organization fetched successfully", "data": { } }
+{ "status": "success", "message": "Organization fetched successfully", "data": {} }
 ```
 
 Errors use `"status": "error"`. A `204 No Content` response has no body.

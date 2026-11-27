@@ -1,10 +1,9 @@
-import { Router } from "express";
-import { OrganizationController } from "./organization.controller";
-import { OrganizationService } from "./organization.service";
-import { Validator } from "../../utils/validator";
-import { CreateOrganizationDto, UpdateOrganizationDto } from "./organization.dto";
-import { AuthGuard } from "../../utils/auth-guard";
-
+import { Router } from 'express';
+import { OrganizationController } from './organization.controller';
+import { OrganizationService } from './organization.service';
+import { Validator } from '../../utils/validator';
+import { CreateOrganizationDto, UpdateOrganizationDto } from './organization.dto';
+import { AuthGuard } from '../../utils/auth-guard';
 
 const router = Router();
 const organizationService = new OrganizationService();
@@ -14,9 +13,18 @@ const authGuard = new AuthGuard();
 
 const ownOrganization = [authGuard.authorise(), authGuard.ownsOrganization()];
 
-router.post('/', validator.validate(CreateOrganizationDto), organizationController.createOrganization);
+router.post(
+    '/',
+    validator.validate(CreateOrganizationDto),
+    organizationController.createOrganization,
+);
 router.get('/:organizationId', ...ownOrganization, organizationController.getOrganizationById);
-router.put('/:organizationId', ...ownOrganization, validator.validate(UpdateOrganizationDto), organizationController.updateOrganization);
+router.put(
+    '/:organizationId',
+    ...ownOrganization,
+    validator.validate(UpdateOrganizationDto),
+    organizationController.updateOrganization,
+);
 router.delete('/:organizationId', ...ownOrganization, organizationController.deleteOrganization);
 
 export default router;

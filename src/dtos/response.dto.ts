@@ -9,11 +9,10 @@ export enum ResponseStatus {
     ERROR = 'error',
 }
 
-
 export class ResponseDto implements IResponse {
     constructor(
         public status: ResponseStatus,
         public message: string,
-        public data?: any
-    ) { }
+        public data?: any,
+    ) {}
 }

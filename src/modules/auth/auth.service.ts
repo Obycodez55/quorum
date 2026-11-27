@@ -1,25 +1,23 @@
 import crypto from 'crypto';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
-import { EmailService } from "../../utils/email";
-import { OrganizationLoginDto } from "./auth.dto";
-import { OrganizationService } from "../organization/organization.service";
-import { UnauthorizedException } from "../../utils/exceptions";
-import { LoginCode } from "./login-code.model";
-import config from "../../config/config";
+import { EmailService } from '../../utils/email';
+import { OrganizationLoginDto } from './auth.dto';
+import { OrganizationService } from '../organization/organization.service';
+import { UnauthorizedException } from '../../utils/exceptions';
+import { LoginCode } from './login-code.model';
+import config from '../../config/config';
 
 const CODE_TTL_MINUTES = 10;
 const MAX_CODE_ATTEMPTS = 5;
 
-type LoginResult =
-    | { emailSent: true }
-    | { emailSent: false; token: string };
+type LoginResult = { emailSent: true } | { emailSent: false; token: string };
 
 export class AuthService {
     constructor(
         private readonly emailService: EmailService,
-        private readonly organizationService: OrganizationService
-    ) { }
+        private readonly organizationService: OrganizationService,
+    ) {}
 
     async organizationLogin({ email, code }: OrganizationLoginDto): Promise<LoginResult> {
         const organization = await this.organizationService.getOrganizationByEmail(email);
@@ -34,7 +32,9 @@ export class AuthService {
 
         await this.verifyLoginCode(email, code);
 
-        const token = jwt.sign({ email, id: String(organization._id) }, config.jwtSecret, { expiresIn: config.jwtExpiration });
+        const token = jwt.sign({ email, id: String(organization._id) }, config.jwtSecret, {
+            expiresIn: config.jwtExpiration,
+        });
         return { emailSent: false, token };
     }
 
@@ -45,14 +45,14 @@ export class AuthService {
         await LoginCode.create({
             email,
             code: hashedCode,
-            expiresAt: new Date(Date.now() + CODE_TTL_MINUTES * 60 * 1000)
+            expiresAt: new Date(Date.now() + CODE_TTL_MINUTES * 60 * 1000),
         });
 
         await this.emailService.sendEmail({
             to: email,
             subject: 'Your Quorum login code',
             template: 'login-code',
-            data: { code, organizationName, expiresInMinutes: CODE_TTL_MINUTES }
+            data: { code, organizationName, expiresInMinutes: CODE_TTL_MINUTES },
         });
     }
 

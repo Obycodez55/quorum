@@ -1,11 +1,11 @@
-import { plainToInstance } from "class-transformer";
-import { validate, ValidationError } from "class-validator";
-import { NextFunction, Request, Response } from "express";
-import { BadRequestException } from "./exceptions";
+import { plainToInstance } from 'class-transformer';
+import { validate, ValidationError } from 'class-validator';
+import { NextFunction, Request, Response } from 'express';
+import { BadRequestException } from './exceptions';
 
 export class Validator {
     private getErrors(errors: ValidationError[]): string[] {
-        return errors.flatMap(error => {
+        return errors.flatMap((error) => {
             if (error.constraints) {
                 return Object.values(error.constraints);
             }
@@ -20,7 +20,10 @@ export class Validator {
     validate(schema: any, source: 'body' | 'query' | 'params' = 'body') {
         return async (request: Request, _response: Response, next: NextFunction) => {
             const instance = plainToInstance(schema, request[source] ?? {});
-            const errors = await validate(instance, { whitelist: true, forbidNonWhitelisted: true });
+            const errors = await validate(instance, {
+                whitelist: true,
+                forbidNonWhitelisted: true,
+            });
             if (errors.length > 0) {
                 throw new BadRequestException(this.getErrors(errors).join(', '));
             }
