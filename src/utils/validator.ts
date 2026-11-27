@@ -1,4 +1,4 @@
-import { plainToInstance } from 'class-transformer';
+import { ClassConstructor, plainToInstance } from 'class-transformer';
 import { validate, ValidationError } from 'class-validator';
 import { NextFunction, Request, Response } from 'express';
 import { BadRequestException } from './exceptions';
@@ -17,9 +17,12 @@ export class Validator {
         });
     }
 
-    validate(schema: any, source: 'body' | 'query' | 'params' = 'body') {
+    validate<T extends object>(
+        schema: ClassConstructor<T>,
+        source: 'body' | 'query' | 'params' = 'body',
+    ) {
         return async (request: Request, _response: Response, next: NextFunction) => {
-            const instance = plainToInstance(schema, request[source] ?? {});
+            const instance = plainToInstance(schema, (request[source] ?? {}) as object);
             const errors = await validate(instance, {
                 whitelist: true,
                 forbidNonWhitelisted: true,

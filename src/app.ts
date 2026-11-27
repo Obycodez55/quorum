@@ -8,7 +8,8 @@ import cookieParser from 'cookie-parser';
 
 const app: express.Express = express();
 
-connectDB();
+// Replaced by the awaited startup in index.ts (#5).
+void connectDB();
 
 app.use(cors());
 app.use(helmet());

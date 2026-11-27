@@ -8,7 +8,7 @@ interface SendEmailOptions {
     to: string;
     subject: string;
     template: string;
-    data: any;
+    data: Record<string, unknown>;
 }
 
 const brevo = new BrevoClient({
@@ -16,11 +16,11 @@ const brevo = new BrevoClient({
 });
 
 export class EmailService {
-    private async renderTemplate(template: string, data: any): Promise<string> {
+    private async renderTemplate(template: string, data: Record<string, unknown>): Promise<string> {
         try {
             const templatePath = path.join(__dirname, '../../templates', `${template}.ejs`);
             return await ejs.renderFile(templatePath, data);
-        } catch (error) {
+        } catch {
             throw new InternalServerException('Failed to render template');
         }
     }
@@ -39,16 +39,16 @@ export class EmailService {
                 htmlContent: html,
             });
             return response;
-        } catch (error) {
+        } catch {
             throw new InternalServerException('Failed to send email');
         }
     }
 
-    async sendMany(options: SendEmailOptions[]): Promise<any[]> {
+    async sendMany(options: SendEmailOptions[]) {
         try {
             const responses = await Promise.all(options.map((option) => this.sendEmail(option)));
             return responses;
-        } catch (error) {
+        } catch {
             throw new InternalServerException('Failed to send emails');
         }
     }

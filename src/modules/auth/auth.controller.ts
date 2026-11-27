@@ -15,7 +15,10 @@ const COOKIES_OPTIONS: CookieOptions = {
 export class AuthController {
     constructor(private readonly authService: AuthService) {}
 
-    login = async (req: Request<{}, {}, OrganizationLoginDto>, res: Response) => {
+    login = async (
+        req: Request<Record<string, string>, unknown, OrganizationLoginDto>,
+        res: Response,
+    ) => {
         const result = await this.authService.organizationLogin(req.body);
         if (result.emailSent) {
             return res
@@ -28,8 +31,8 @@ export class AuthController {
             .send(new ResponseDto(ResponseStatus.SUCCESS, 'Login successful'));
     };
 
-    logout = async (req: Request, res: Response) => {
-        const { maxAge, ...clearOptions } = COOKIES_OPTIONS;
+    logout = (_req: Request, res: Response) => {
+        const { maxAge: _maxAge, ...clearOptions } = COOKIES_OPTIONS;
         res.clearCookie(config.cookieName, clearOptions);
         return res
             .status(HttpStatus.OK)

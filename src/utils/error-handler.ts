@@ -12,6 +12,7 @@ function errorHandler(error: unknown, _request: Request, response: Response, _ne
     }
 
     // Unknown errors (Mongo, programming bugs, ...) are logged but never sent to the client.
+    // eslint-disable-next-line no-console -- replaced by the pino logger (#6)
     console.error(error);
     return response
         .status(HttpStatus.INTERNAL_SERVER_ERROR)

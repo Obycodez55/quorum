@@ -7,7 +7,10 @@ import { CreateOrganizationDto, UpdateOrganizationDto } from './organization.dto
 export class OrganizationController {
     constructor(private readonly organizationService: OrganizationService) {}
 
-    createOrganization = async (req: Request<{}, {}, CreateOrganizationDto>, res: Response) => {
+    createOrganization = async (
+        req: Request<Record<string, string>, unknown, CreateOrganizationDto>,
+        res: Response,
+    ) => {
         const organization = await this.organizationService.createOrganization(req.body);
         const response = new ResponseDto(
             ResponseStatus.SUCCESS,
@@ -31,7 +34,7 @@ export class OrganizationController {
     };
 
     updateOrganization = async (
-        req: Request<{ organizationId: string }, {}, UpdateOrganizationDto>,
+        req: Request<{ organizationId: string }, unknown, UpdateOrganizationDto>,
         res: Response,
     ) => {
         const organization = await this.organizationService.updateOrganization(

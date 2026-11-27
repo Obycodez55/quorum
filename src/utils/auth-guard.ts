@@ -5,7 +5,7 @@ import { NextFunction, Request, Response } from 'express';
 
 export class AuthGuard {
     authorise = () => (request: Request, _response: Response, next: NextFunction) => {
-        const token = request.cookies?.[config.cookieName];
+        const token = (request.cookies as Record<string, string | undefined>)[config.cookieName];
         if (!token) {
             throw new UnauthorizedException('Not authenticated');
         }
@@ -35,7 +35,7 @@ export class AuthGuard {
     private validateToken(token: string) {
         try {
             return jwt.verify(token, config.jwtSecret) as { email: string; id: string };
-        } catch (error) {
+        } catch {
             throw new UnauthorizedException('Invalid token');
         }
     }
