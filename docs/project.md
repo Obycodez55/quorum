@@ -79,16 +79,16 @@ Why the model looks like this (changes from the first sketch):
 
 ## Phases
 
-We build in phases. Each phase is a feature issue on GitHub, taken through the process in [process.md](process.md): grill, RFC, vertical slices, review, end-to-end check. A phase is done when its slices are merged, the audit is clean, and the status table below is updated.
+We build in phases. Each phase is a feature issue on GitHub, taken through the process in [process.md](process.md): grill, design on the issue, vertical slices, review, end-to-end check. A phase is done when its slices are merged, the audit is clean, and the status table below is updated.
 
 | # | Phase | Delivers | Settle before starting |
 |---|---|---|---|
-| 0 | **Foundations** | The shared tools later phases build on: safe startup and shutdown, test harness with in-memory MongoDB and a stubbed email service, local MongoDB as a replica set (for transactions), rate limiting, secret-generation helpers, structured logging, ID validation, CORS for the frontend, health check, config validation, lint/format/CI, dependency clean-up | Nothing open |
+| 0 | **Foundations** | The shared tools later phases build on: safe startup and shutdown, test harness with in-memory MongoDB and a stubbed email service, local MongoDB as a replica set (for transactions), rate limiting, secret-generation helpers, structured logging, ID validation, CORS for the frontend, health check, config validation, lint/format, dependency clean-up | Nothing open |
 | 1 | **Voting sessions** | Create, read, update and delete sessions with their positions and candidates in one transactional request; unique session codes; time-window validation; tenant scoping; OpenAPI reference starts here | Meaning of `allowAll`; secret or auditable ballot (it shapes the Vote model) |
 | 2 | **Accreditation** | Add voters to a session, generate and hash credentials, email them, list and remove voters | How voters are added; voter roster scope |
 | 3 | **Voting** | Voter sign-in with session code, email and password; cast a ballot with every check in the flow; one vote per position enforced by index; credential invalidated after voting; integrity tests | Where OTP applies; ballot rules |
 | 4 | **Live results** | Results aggregation per position and candidate, served by polling or server-sent events, with the agreed visibility rules | Live page visibility |
-| 5 | **Hardening and launch** | Production deployment, secrets management, backups, monitoring and alerts, a load test shaped like a real election, a review of the security rules | Hosting provider |
+| 5 | **Hardening and launch** | Production deployment, CI (GitHub Actions), secrets management, backups, monitoring and alerts, a load test shaped like a real election, a review of the security rules | Hosting provider |
 
 Phases run in order. A later phase can start early only where it does not depend on an unsettled earlier boundary.
 

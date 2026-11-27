@@ -6,7 +6,7 @@ Read before changing code:
 
 - [docs/project.md](docs/project.md): what we're building, the data model, the **security rules** (requirements, not suggestions), status and open decisions.
 - [docs/architecture.md](docs/architecture.md): folder layout, layer rules, errors, auth, how to add a module.
-- [docs/process.md](docs/process.md): how every feature is built: grill, RFC, vertical slices as stacked PRs, audit, end-to-end check. Follow it for any feature or phase work.
+- [docs/process.md](docs/process.md): how every feature is built: grill, design on the issue, vertical slices on one feature branch, one PR, audit, end-to-end check. Follow it for any feature or phase work.
 
 ## Commands
 
@@ -42,7 +42,7 @@ When a change affects what's built or how it's built, update `docs/project.md` (
 
 ### Issue tracker
 
-Issues, RFC discussions and slices live in this repo's GitHub issues, worked with `gh`. See `docs/agents/issue-tracker.md`.
+Issues, design discussions and slices live in this repo's GitHub issues, worked with `gh`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

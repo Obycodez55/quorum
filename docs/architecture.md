@@ -39,7 +39,7 @@ src/
   utils/              cross-cutting pieces: auth guard, validator, errors, email
 templates/            EJS email templates
 docs/                 project.md, architecture.md, process.md, agents/ (skill config),
-                      rfcs/ and adr/ (added as features are designed)
+                      adr/ (added as decisions are made)
 ```
 
 A feature owns everything about itself inside its module folder. Code shared by two or more modules goes in `utils/` or `dtos/`.
