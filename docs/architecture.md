@@ -1,0 +1,132 @@
+# Architecture
+
+Quorum is a single Express API written in TypeScript, backed by MongoDB through Mongoose. There is one process, one database, and no background workers. Keep it that way until a real need appears.
+
+What we are building, and why, is in [project.md](project.md).
+
+## Stack
+
+| Concern        | Choice                                    |
+| -------------- | ----------------------------------------- |
+| Runtime        | Node.js, TypeScript (`strict`), CommonJS  |
+| HTTP           | Express 5                                 |
+| Database       | MongoDB with Mongoose                     |
+| Validation     | `class-validator` + `class-transformer`   |
+| Auth           | JWT in an httpOnly cookie, bcrypt hashes  |
+| Email          | Brevo transactional API, EJS templates    |
+| Security headers / CORS | `helmet`, `cors`                 |
+| Package manager | pnpm                                     |
+
+## Folder layout
+
+```text
+src/
+  index.ts            starts the HTTP server
+  app.ts              builds the Express app: middleware, /api routes, error handler
+  routes.ts           mounts each module's router under /api
+  config/
+    config.ts         the only place that reads process.env
+    db.ts             connects Mongoose
+  modules/            one folder per feature
+    <feature>/
+      <feature>.routes.ts      URL + method -> middleware -> controller method
+      <feature>.controller.ts  HTTP in, HTTP out
+      <feature>.service.ts     business rules
+      <feature>.model.ts       Mongoose schema, indexes, TS interface
+      <feature>.dto.ts         request shapes, validated with class-validator
+  dtos/               shapes shared by every module (ResponseDto)
+  types/              global type augmentation (req.organization)
+  utils/              cross-cutting pieces: auth guard, validator, errors, email
+templates/            EJS email templates
+docs/                 project.md, architecture.md, process.md, agents/ (skill config),
+                      rfcs/ and adr/ (added as features are designed)
+```
+
+A feature owns everything about itself inside its module folder. Code shared by two or more modules goes in `utils/` or `dtos/`.
+
+## Request lifecycle
+
+```text
+request
+  -> helmet, cors, json/urlencoded body parsing, cookie-parser   (app.ts)
+  -> /api router                                                 (routes.ts)
+  -> module router                                               (<feature>.routes.ts)
+       -> AuthGuard.authorise()         reads + verifies the JWT cookie, sets req.organization
+       -> AuthGuard.ownsOrganization()  route param must be the signed-in org ("me" allowed)
+       -> Validator.validate(Dto)       400 on bad input, replaces req.body with the DTO instance
+       -> controller method
+            -> service method(s)
+                 -> Mongoose model
+  -> response: ResponseDto { status, message, data? }
+  -> anything thrown -> errorHandler -> ResponseDto with status "error"
+```
+
+Unknown routes under `/api` throw `NotFoundException`.
+
+## Layer rules
+
+| Layer      | Does                                                                 | Must not                                              |
+| ---------- | -------------------------------------------------------------------- | ----------------------------------------------------- |
+| Route      | Wire a URL and method to middleware and one controller method        | Hold logic                                            |
+| Controller | Read `req`, call the service, pick the status code, send a `ResponseDto` | Query the database or hold business rules         |
+| Service    | Business rules, multi-step operations, throwing domain exceptions    | Touch `req`/`res` or anything else from Express       |
+| Model      | Schema, indexes, field-level validation, TS types                    | Hold behaviour beyond validation                      |
+| DTO        | Describe and validate one request shape                              | Be used as a database type                            |
+
+## Data access
+
+Mongoose models are the data-access layer, and services call them directly. There is no repository layer.
+
+Add one only for a real reuse case: a query or aggregation that two or more services need, such as tenant-scoped lookups or the results aggregation. Put it in the owning module as `<feature>.repository.ts`, and keep it free of business rules. Don't create a repository per model by default.
+
+## Dependencies
+
+Services are plain classes that get their dependencies through the constructor (for example `AuthService(emailService, organizationService)`). Each `*.routes.ts` file builds its own instances. There is no DI container.
+
+Controller methods are **arrow-function properties** so they can be passed to Express directly without losing `this`:
+
+```ts
+getThing = async (req: Request, res: Response) => { ... }
+```
+
+## Errors
+
+- Throw a class from `utils/exceptions.ts` (`BadRequestException`, `UnauthorizedException`, `ForbiddenException`, `NotFoundException`, `ConflictException`, `InternalServerException`). Express 5 forwards thrown errors and rejected promises to the error handler. No `try/catch` is needed just to call `next(err)`.
+- The error handler sends the message and reason of these exceptions to the client.
+- Any other error is logged and answered with a generic 500. Internal details never leave the server.
+
+## Responses
+
+Every response body is a `ResponseDto`:
+
+```json
+{ "status": "success", "message": "Organization fetched successfully", "data": { } }
+```
+
+Errors use `"status": "error"`. A `204 No Content` response has no body.
+
+## Authentication
+
+Admin sign-in is a two-step, passwordless flow:
+
+1. `POST /api/auth/login { email }`: if the organization exists, a 6-digit code (from `crypto.randomInt`) is bcrypt-hashed, stored in `LoginCode` with a 10-minute expiry, and emailed.
+2. `POST /api/auth/login { email, code }`: the code is checked. A wrong code adds an attempt, and 5 wrong attempts burn it. A right code is deleted and a JWT `{ id, email }` is set as the httpOnly `organization-token` cookie (`sameSite: strict`, `secure` in production).
+
+`AuthGuard.authorise()` protects routes that need a signed-in organization. `AuthGuard.ownsOrganization()` restricts `/:organizationId` routes to the caller's own organization. Tenant isolation for later modules (sessions, voters, votes) follows the same idea: every query is filtered by `req.organization.id`.
+
+## Configuration
+
+`src/config/config.ts` is the only file that reads `process.env`. Everything else imports `config`. Every variable is listed in [`.env.example`](../.env.example). In production the app refuses to start without `JWT_SECRET`.
+
+## Email
+
+`EmailService.sendEmail({ to, subject, template, data })` renders `templates/<template>.ejs` and sends it through Brevo. Add a new email by adding a template. Do not build HTML in code.
+
+## Adding a feature module
+
+1. Create `src/modules/<feature>/` with `model`, `dto`, `service`, `controller`, `routes`. Copy the `organization` module's shape.
+2. Put indexes and uniqueness rules in the model. Integrity rules belong in the database where possible.
+3. Validate every request body with a DTO and `validator.validate(Dto)`.
+4. Scope every query to the signed-in organization.
+5. Mount the router in `src/routes.ts`.
+6. Update the status table in [project.md](project.md).

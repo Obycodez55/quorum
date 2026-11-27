@@ -12,8 +12,8 @@ export class CreateOrganizationDto {
     name!: string;
 
     @IsString()
-    @IsNotEmpty()
-    description!: string;
+    @IsOptional()
+    description?: string;
 }
 
 export class UpdateOrganizationDto {
