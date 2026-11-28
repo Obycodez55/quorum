@@ -17,11 +17,20 @@ const authGuard = new AuthGuard();
 const validator = new Validator();
 
 // Covers sending and verifying, so wrong-code guesses are bounded per IP too.
-const loginIpLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, key: 'ip' });
+const LOGIN_IP_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_IP_LIMIT = 20;
+const CODE_SEND_WINDOW_MS = 60 * 60 * 1000;
+const CODE_SEND_LIMIT = 5;
+
+const loginIpLimiter = rateLimit({
+    windowMs: LOGIN_IP_WINDOW_MS,
+    limit: LOGIN_IP_LIMIT,
+    key: 'ip',
+});
 // Runs after the DTO so the key is a real email. Verify requests (with a code) are not counted.
 const codeSendLimiter = rateLimit({
-    windowMs: 60 * 60 * 1000,
-    limit: 5,
+    windowMs: CODE_SEND_WINDOW_MS,
+    limit: CODE_SEND_LIMIT,
     key: (req) => String((req.body as OrganizationLoginDto).email).toLowerCase(),
     skip: (req) => Boolean((req.body as OrganizationLoginDto).code),
 });

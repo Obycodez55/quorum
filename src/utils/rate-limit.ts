@@ -41,12 +41,20 @@ export function resetRateLimits(): void {
     }
 }
 
-/** A backstop over all of /api. Off in tests. */
-export function createGlobalLimiter(): RequestHandler {
+const GLOBAL_WINDOW_MS = 5 * 60 * 1000;
+const GLOBAL_LIMIT = 300;
+/** Relative to the /api mount. Health probes come often and from few IPs, so they are never limited. */
+const UNLIMITED_PATHS = new Set(['/health']);
+
+/** A backstop over all of /api, per IP. Off in tests unless `enabled` says otherwise. */
+export function createGlobalLimiter({
+    enabled = config.nodeEnv !== 'test',
+    limit = GLOBAL_LIMIT,
+}: { enabled?: boolean; limit?: number } = {}): RequestHandler {
     return rateLimit({
-        windowMs: 5 * 60 * 1000,
-        limit: 300,
+        windowMs: GLOBAL_WINDOW_MS,
+        limit,
         key: 'ip',
-        skip: () => config.nodeEnv === 'test',
+        skip: (req) => !enabled || UNLIMITED_PATHS.has(req.path),
     });
 }

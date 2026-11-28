@@ -1,3 +1,6 @@
+import { readFileSync } from 'fs';
+import { join } from 'path';
+import dotenv from 'dotenv';
 import { describe, expect, it } from 'vitest';
 import {
     ConfigError,
@@ -72,6 +75,7 @@ describe('loadConfig', () => {
         ['PORT', 'abc'],
         ['MONGO_URI', 'postgres://localhost/quorum'],
         ['JWT_EXPIRATION', 'forever'],
+        ['JWT_EXPIRATION', '0d'],
         ['EMAIL_TRANSPORT', 'smtp'],
         ['TRUST_PROXY', '-1'],
         ['LOG_LEVEL', 'verbose'],
@@ -140,6 +144,11 @@ describe('loadConfig', () => {
         expect(loadConfig({ ...validProduction, JWT_EXPIRATION: '12h' }).jwtExpirationMs).toBe(
             12 * 60 * 60 * 1000,
         );
+    });
+
+    it('accepts .env.example as it ships, for a first `pnpm dev`', () => {
+        const example = dotenv.parse(readFileSync(join(__dirname, '../../.env.example')));
+        expect(problemsFor(example)).toEqual([]);
     });
 
     it('treats empty values as unset', () => {

@@ -31,7 +31,7 @@ export class EnvDto {
     JWT_SECRET?: string;
 
     @IsOptional()
-    @Matches(/^\d+[smhd]$/, {
+    @Matches(/^[1-9]\d*[smhd]$/, {
         message: 'JWT_EXPIRATION must be a duration such as 30d, 12h, 15m or 90s',
     })
     JWT_EXPIRATION?: string;

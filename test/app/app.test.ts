@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import express from 'express';
 import { createApp } from '../../src/app';
 import errorHandler from '../../src/utils/error-handler';
+import { InternalServerException } from '../../src/utils/exceptions';
 import { requestLogger } from '../../src/utils/request-logger';
 import { createLogger } from '../../src/utils/logger';
 import { useTestDatabase } from '../support/database';
@@ -73,6 +74,25 @@ describe('unhandled errors', () => {
         expect(logged).toMatchObject({ level: 50, requestId: 'trace-500' });
         expect(logged!.err!.message).toBe('database exploded');
         expect(logged!.err!.stack).toContain('database exploded');
+    });
+
+    it('adds the request id to a deliberate 5xx domain exception', async () => {
+        const failing = express();
+        failing.use(requestLogger(createLogger({ level: 'silent' })));
+        failing.get('/boom', () => {
+            throw new InternalServerException('Failed to send email');
+        });
+        failing.use(errorHandler);
+
+        const res = await request(failing)
+            .get('/boom')
+            .set('X-Request-Id', 'trace-5xx')
+            .expect(500);
+        expect(res.body).toEqual({
+            status: 'error',
+            message: 'Failed to send email',
+            data: { reason: 'Internal Server Error', requestId: 'trace-5xx' },
+        });
     });
 
     it('returns 500 with data.requestId from the real app when a query fails', async () => {

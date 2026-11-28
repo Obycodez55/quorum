@@ -17,7 +17,15 @@ function reply(response: Response, status: number, message: string, data?: unkno
 function errorHandler(error: unknown, request: Request, response: Response, _next: NextFunction) {
     if (error instanceof BaseException) {
         const status = error.status || HttpStatus.INTERNAL_SERVER_ERROR;
-        return reply(response, status, error.message, { reason: error.reason });
+        if (status < 500) {
+            return reply(response, status, error.message, { reason: error.reason });
+        }
+        // A deliberate 5xx is still a failure someone will report: log it and hand back the id.
+        request.log.error({ err: error }, 'Server error');
+        return reply(response, status, error.message, {
+            reason: error.reason,
+            requestId: request.id,
+        });
     }
 
     if (error instanceof mongoose.Error.CastError) {
