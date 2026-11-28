@@ -1,8 +1,12 @@
+import mongoose from 'mongoose';
 import { IOrganization, Organization } from './organization.model';
+import { VotingSessionService } from '../voting-session/voting-session.service';
 import { ConflictException, NotFoundException } from '../../utils/exceptions';
 import { CreateOrganizationDto, UpdateOrganizationDto } from './organization.dto';
 
 export class OrganizationService {
+    constructor(private readonly votingSessionService = new VotingSessionService()) {}
+
     async getOrganizationByEmail(email: string): Promise<IOrganization | null> {
         return await Organization.findOne({ email });
     }
@@ -37,11 +41,23 @@ export class OrganizationService {
         return existingOrganization.toObject();
     }
 
+    /**
+     * Deletes the organization and everything it owns in one transaction, so a
+     * failure part-way leaves it all in place. Refused while voting is open in
+     * one of its sessions. Each owning module deletes its own records.
+     */
     async deleteOrganization(organizationId: string): Promise<void> {
-        const existingOrganization = await Organization.findById(organizationId);
-        if (!existingOrganization) {
-            throw new NotFoundException('Organization not found');
-        }
-        await existingOrganization.deleteOne();
+        await mongoose.connection.transaction(async (session) => {
+            const existingOrganization =
+                await Organization.findById(organizationId).session(session);
+            if (!existingOrganization) {
+                throw new NotFoundException('Organization not found');
+            }
+            await this.votingSessionService.deleteAllForOrganization(
+                existingOrganization._id,
+                session,
+            );
+            await Organization.deleteOne({ _id: existingOrganization._id }, { session });
+        });
     }
 }

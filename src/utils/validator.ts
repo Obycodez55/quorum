@@ -29,15 +29,24 @@ export class Validator {
             if (errors.length > 0) {
                 throw new BadRequestException(this.getErrors(errors).join(', '));
             }
-            if (source === 'body') {
-                // Class fields the client did not send can exist as own `undefined`
-                // properties (define semantics). Drop them so updates never wipe fields.
-                for (const key of Object.keys(instance)) {
-                    if ((instance as Record<string, unknown>)[key] === undefined) {
-                        delete (instance as Record<string, unknown>)[key];
-                    }
+            // Class fields the client did not send can exist as own `undefined`
+            // properties (define semantics). Drop them so updates never wipe fields.
+            for (const key of Object.keys(instance)) {
+                if ((instance as Record<string, unknown>)[key] === undefined) {
+                    delete (instance as Record<string, unknown>)[key];
                 }
+            }
+            if (source === 'body') {
                 request.body = instance;
+            } else if (source === 'query') {
+                // Express 5 makes req.query a getter, so it can't be assigned. Shadow it
+                // with the validated, type-converted instance.
+                Object.defineProperty(request, 'query', {
+                    value: instance,
+                    writable: true,
+                    configurable: true,
+                    enumerable: true,
+                });
             }
             next();
         };
