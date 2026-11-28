@@ -1,4 +1,4 @@
-import { mongo, PipelineStage, Types, UpdateQuery } from 'mongoose';
+import { ClientSession, mongo, PipelineStage, Types, UpdateQuery } from 'mongoose';
 import { generateSessionCode } from '../../utils/crypto';
 import {
     BadRequestException,
@@ -29,6 +29,11 @@ export const WINDOW = {
 } as const;
 
 export const CODE_ATTEMPTS = 5;
+
+const MESSAGES = {
+    tooLong: 'A voting session can last at most 30 days',
+    deleteNotUpcoming: 'Only an upcoming voting session can be deleted',
+} as const;
 
 export interface CandidateResponse {
     _id: string;
@@ -75,6 +80,10 @@ export function statusAt(startDate: Date, endDate: Date, now: Date): SessionStat
     return 'ended';
 }
 
+function statusOf(session: Pick<IVotingSession, 'startDate' | 'endDate'>, now: Date) {
+    return statusAt(session.startDate, session.endDate, now);
+}
+
 /** The Mongo filter that matches sessions in `status` at `now`. Mirrors `statusAt`. */
 export function statusFilter(status: SessionStatus, now: Date) {
     switch (status) {
@@ -101,7 +110,13 @@ function toPositionResponse(position: IPosition): PositionResponse {
     };
 }
 
-function toResponse(session: IVotingSession, now: Date): VotingSessionResponse {
+type SessionFields = Pick<
+    IVotingSession,
+    '_id' | 'title' | 'description' | 'code' | 'startDate' | 'endDate' | 'createdAt' | 'updatedAt'
+>;
+
+/** The fields every response shape shares; `orgId` is deliberately not one of them. */
+function baseResponse(session: SessionFields, now: Date) {
     return {
         _id: String(session._id),
         title: session.title,
@@ -109,11 +124,14 @@ function toResponse(session: IVotingSession, now: Date): VotingSessionResponse {
         code: session.code,
         startDate: session.startDate,
         endDate: session.endDate,
-        status: statusAt(session.startDate, session.endDate, now),
-        positions: session.positions.map(toPositionResponse),
+        status: statusOf(session, now),
         createdAt: session.createdAt,
         updatedAt: session.updatedAt,
     };
+}
+
+function toResponse(session: IVotingSession, now: Date): VotingSessionResponse {
+    return { ...baseResponse(session, now), positions: session.positions.map(toPositionResponse) };
 }
 
 function isDuplicateCode(error: unknown): boolean {
@@ -143,7 +161,7 @@ export function assertValidWindow(
         throw new BadRequestException('A voting session must last at least 15 minutes');
     }
     if (length > WINDOW.maxLengthMs) {
-        throw new BadRequestException('A voting session can last at most 30 days');
+        throw new BadRequestException(MESSAGES.tooLong);
     }
     if (checkStart) {
         assertValidStart(startDate, now);
@@ -286,20 +304,12 @@ export class VotingSessionService {
             },
         ];
         const [rows, total] = await Promise.all([
-            VotingSession.aggregate<Omit<VotingSessionSummary, 'status'>>(pipeline),
+            VotingSession.aggregate<SessionFields & { positionCount: number }>(pipeline),
             VotingSession.countDocuments(match),
         ]);
         const items = rows.map((row) => ({
-            _id: String(row._id),
-            title: row.title,
-            description: row.description,
-            code: row.code,
-            startDate: row.startDate,
-            endDate: row.endDate,
-            status: statusAt(row.startDate, row.endDate, now),
+            ...baseResponse(row, now),
             positionCount: row.positionCount,
-            createdAt: row.createdAt,
-            updatedAt: row.updatedAt,
         }));
         return { items, page, limit, total };
     }
@@ -322,7 +332,7 @@ export class VotingSessionService {
             throw new BadRequestException('Send at least one field to change');
         }
         const session = await this.findOwned(orgId, id);
-        const status = statusAt(session.startDate, session.endDate, now);
+        const status = statusOf(session, now);
         if (status === 'ended') {
             throw new ConflictException('An ended voting session cannot be changed');
         }
@@ -340,7 +350,7 @@ export class VotingSessionService {
                     );
                 }
                 if (endDate.getTime() - startDate.getTime() > WINDOW.maxLengthMs) {
-                    throw new BadRequestException('A voting session can last at most 30 days');
+                    throw new BadRequestException(MESSAGES.tooLong);
                 }
             }
         } else {
@@ -370,7 +380,7 @@ export class VotingSessionService {
         now = new Date(),
     ): Promise<VotingSessionResponse> {
         const session = await this.findOwned(orgId, id);
-        const status = statusAt(session.startDate, session.endDate, now);
+        const status = statusOf(session, now);
         if (status !== 'upcoming') {
             throw new ConflictException(
                 'Positions and candidates cannot change once voting has started',
@@ -381,10 +391,9 @@ export class VotingSessionService {
         return toResponse(updated, now);
     }
 
-    /** Ends a live session now. */
     async end(orgId: string, id: string, now = new Date()): Promise<VotingSessionResponse> {
         const session = await this.findOwned(orgId, id);
-        const status = statusAt(session.startDate, session.endDate, now);
+        const status = statusOf(session, now);
         if (status !== 'live') {
             throw new ConflictException('Only a live voting session can be ended');
         }
@@ -397,16 +406,36 @@ export class VotingSessionService {
     /** Only an upcoming session can be deleted: from the moment voting opens it is a record. */
     async delete(orgId: string, id: string, now = new Date()): Promise<void> {
         const session = await this.findOwned(orgId, id);
-        if (statusAt(session.startDate, session.endDate, now) !== 'upcoming') {
-            throw new ConflictException('Only an upcoming voting session can be deleted');
+        if (statusOf(session, now) !== 'upcoming') {
+            throw new ConflictException(MESSAGES.deleteNotUpcoming);
         }
+        // The state is checked again at the moment of the write, as in writeInState.
         const { deletedCount } = await VotingSession.deleteOne({
             _id: session._id,
             orgId: session.orgId,
             ...statusFilter('upcoming', new Date()),
         });
         if (deletedCount === 0) {
-            throw new ConflictException('Only an upcoming voting session can be deleted');
+            await this.explainMiss(session, MESSAGES.deleteNotUpcoming);
+        }
+    }
+
+    /**
+     * Deletes every session of an organization inside the caller's transaction,
+     * refusing (409) if one is live at the moment of the delete. Live sessions are
+     * left out of the delete and then counted, so a session that opens while this
+     * runs aborts the transaction instead of being deleted.
+     */
+    async deleteAllForOrganization(orgId: Types.ObjectId, session: ClientSession): Promise<void> {
+        const now = new Date();
+        await VotingSession.deleteMany(
+            { orgId, $or: [statusFilter('upcoming', now), statusFilter('ended', now)] },
+            { session },
+        );
+        if (await VotingSession.exists({ orgId }).session(session)) {
+            throw new ConflictException(
+                'An organization cannot be deleted while one of its voting sessions is live',
+            );
         }
     }
 
@@ -433,11 +462,20 @@ export class VotingSessionService {
             { new: true, runValidators: true },
         );
         if (!updated) {
-            throw new ConflictException(
+            return this.explainMiss(
+                session,
                 'The voting session changed while it was being updated; read it again and retry',
             );
         }
         return updated;
+    }
+
+    /** A guarded write matched nothing: 404 if the session is gone, otherwise 409. */
+    private async explainMiss(session: IVotingSession, conflict: string): Promise<never> {
+        if (!(await VotingSession.exists({ _id: session._id, orgId: session.orgId }))) {
+            throw new NotFoundException('Voting session not found');
+        }
+        throw new ConflictException(conflict);
     }
 
     /** Another organization's session is reported as missing, never as forbidden. */

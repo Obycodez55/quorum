@@ -1,6 +1,7 @@
 import { Schema, model, Document, Types } from 'mongoose';
 
-// Limits from the Phase 1 design (#9). DTOs enforce them on input; the schema
+// A ballot this size stays far below MongoDB's 16 MB document limit, which the
+// embedded model relies on (ADR 0002). DTOs enforce them on input; the schema
 // repeats the field-level ones so nothing else can write an oversized ballot.
 export const LIMITS = {
     titleLength: 200,

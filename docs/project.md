@@ -97,16 +97,17 @@ Phases run in order. A later phase can start early only where it does not depend
 
 ## Status
 
-| Area                      | State                                                                |
-| ------------------------- | -------------------------------------------------------------------- |
-| Organizations (CRUD)      | Done. Owner-only access to read, update and delete.                  |
-| Admin sign-in (email OTP) | Done. Hashed, 10-minute, single-use codes, 5 attempts, rate-limited. |
-| Rate limiting             | Admin login limited (Phase 0). Memory store, one process only.       |
-| Voting sessions           | In progress (#9).                                                    |
-| Accreditation             | Not started.                                                         |
-| Voting                    | Not started.                                                         |
-| Live results              | Not started.                                                         |
-| Automated tests           | Harness in place (Phase 0): HTTP tests on an in-memory replica set.  |
+| Area                      | State                                                                                                                                           |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| Organizations (CRUD)      | Done. Owner-only access to read, update and delete.                                                                                             |
+| Admin sign-in (email OTP) | Done. Hashed, 10-minute, single-use codes, 5 attempts, rate-limited.                                                                            |
+| Rate limiting             | Admin login (Phase 0); session writes, 60 / 15 min per organization (Phase 1). Memory store, one process only.                                  |
+| Voting sessions           | Done (Phase 1). Create with the whole ballot, list, read, change within the state rules, end early, delete while upcoming; org delete cascades. |
+| API reference             | `docs/openapi.yaml`, served at `/api/openapi.json`; Swagger UI in development. Kept true by tests.                                              |
+| Accreditation             | Not started.                                                                                                                                    |
+| Voting                    | Not started.                                                                                                                                    |
+| Live results              | Not started.                                                                                                                                    |
+| Automated tests           | Harness in place (Phase 0): HTTP tests on an in-memory replica set.                                                                             |
 
 Update this table in the same change that moves an area forward.
 

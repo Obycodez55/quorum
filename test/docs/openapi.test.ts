@@ -95,6 +95,53 @@ describe('docs/openapi.yaml', () => {
         );
         check('CreateVotingSession', sessionBody());
     });
+
+    it('describes the organization, auth and health responses', async () => {
+        const spec = loadOpenApi();
+        const ajv = new Ajv2020({ strict: false, allErrors: true });
+        addFormats(ajv);
+        ajv.addSchema({ $id: 'spec', ...spec });
+        const check = (schema: string, body: unknown) => {
+            const validate = ajv.getSchema(`spec#/components/schemas/${schema}`)!;
+            expect(validate(body), JSON.stringify(validate.errors)).toBe(true);
+        };
+
+        check('HealthResponse', (await request(app).get('/api/health')).body);
+        check(
+            'OrganizationResponse',
+            (
+                await request(app)
+                    .post('/api/organizations')
+                    .send({ name: 'Union', email: 'u@example.org' })
+                    .expect(201)
+            ).body,
+        );
+        check(
+            'ErrorResponse',
+            (await request(app).post('/api/organizations').send({}).expect(400)).body,
+        );
+        check(
+            'MessageResponse',
+            (
+                await request(app)
+                    .post('/api/auth/login')
+                    .send({ email: 'u@example.org' })
+                    .expect(200)
+            ).body,
+        );
+        check(
+            'ErrorResponse',
+            (
+                await request(app)
+                    .post('/api/auth/login')
+                    .send({ email: 'u@example.org', code: '000000' })
+                    .expect(401)
+            ).body,
+        );
+        const agent = await signIn(app, 'u@example.org');
+        check('OrganizationResponse', (await agent.get('/api/organizations/me').expect(200)).body);
+        check('MessageResponse', (await agent.post('/api/auth/logout').expect(200)).body);
+    });
 });
 
 describe('GET /api/openapi.json', () => {

@@ -32,6 +32,19 @@ async function admin(email = 'a@example.org') {
     return { orgId, agent: await signIn(app, email) };
 }
 
+/** 10 positions of 50 candidates (the 500 cap), every string at its maximum length. */
+export function largestBallot() {
+    return Array.from({ length: 10 }, (_, i) => ({
+        title: `${i}`.padEnd(200, 'p'),
+        description: 'd'.repeat(1000),
+        candidates: Array.from({ length: 50 }, (_, j) => ({
+            name: `${i}-${j}`.padEnd(200, 'n'),
+            tagline: 't'.repeat(280),
+            avatarUrl: `https://example.org/${j}/`.padEnd(2048, 'a'),
+        })),
+    }));
+}
+
 function candidates(n: number, prefix = 'C') {
     return Array.from({ length: n }, (_, i) => ({ name: `${prefix}${i}` }));
 }
@@ -209,17 +222,10 @@ describe('POST /api/voting-sessions', () => {
         expect((res.body as Body<Session>).data.status).toBe('live');
     });
 
-    it('accepts exactly 500 candidates in a body over 100 kb', async () => {
+    it('accepts the largest ballot the limits allow (about 1.2 MB)', async () => {
         const { agent } = await admin();
-        const positions = Array.from({ length: 10 }, (_, i) => ({
-            title: `Position ${i}`,
-            candidates: Array.from({ length: 50 }, (_, j) => ({
-                name: `Candidate ${i}-${j}`,
-                avatarUrl: `https://example.org/${'a'.repeat(1000)}/${j}.png`,
-            })),
-        }));
-        const body = sessionBody({ positions });
-        expect(JSON.stringify(body).length).toBeGreaterThan(100 * 1024);
+        const body = sessionBody({ positions: largestBallot() });
+        expect(JSON.stringify(body).length).toBeGreaterThan(1.2 * 1024 * 1024);
         await agent.post('/api/voting-sessions').send(body).expect(201);
     });
 

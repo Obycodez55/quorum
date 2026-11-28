@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../../../src/app';
 import { useTestDatabase } from '../../support/database';
@@ -18,6 +18,10 @@ import {
 
 useTestDatabase();
 const app = createApp();
+
+afterEach(() => {
+    vi.restoreAllMocks();
+});
 
 type Candidate = { _id: string; name: string };
 type Position = { _id: string; title: string; candidates: Candidate[] };
@@ -247,6 +251,23 @@ describe('PUT /api/voting-sessions/:id/positions', () => {
             .expect(400);
     });
 
+    it('accepts a ballot over 100 kb', async () => {
+        const { agent } = await admin();
+        const session = await created(agent);
+        const positions = Array.from({ length: 5 }, (_, i) => ({
+            title: `Position ${i}`,
+            candidates: Array.from({ length: 50 }, (_, j) => ({
+                name: `Candidate ${j}`,
+                avatarUrl: `https://example.org/${j}/`.padEnd(1000, 'a'),
+            })),
+        }));
+        expect(JSON.stringify({ positions }).length).toBeGreaterThan(100 * 1024);
+        await agent
+            .put(`/api/voting-sessions/${session._id}/positions`)
+            .send({ positions })
+            .expect(200);
+    });
+
     it('applies the same limits as create', async () => {
         const { agent } = await admin();
         const session = await created(agent);
@@ -283,6 +304,18 @@ describe('PUT /api/voting-sessions/:id/positions', () => {
 
 describe('state checks at write time', () => {
     const service = new VotingSessionService();
+
+    it('answers 404 when the session is deleted between the read and the write', async () => {
+        const { orgId, agent } = await admin();
+        const id = await insertSession(orgId, UPCOMING);
+        const realFindOne = VotingSession.findOne.bind(VotingSession);
+        vi.spyOn(VotingSession, 'findOne').mockImplementationOnce(((filter: object) =>
+            realFindOne(filter).then(async (doc) => {
+                await VotingSession.deleteOne({ _id: doc?._id });
+                return doc;
+            })) as never);
+        await agent.patch(`/api/voting-sessions/${id}`).send({ title: 'Gone' }).expect(404);
+    });
 
     it('does not change the ballot of a session that went live after it was read', async () => {
         const { orgId } = await admin();
