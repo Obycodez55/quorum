@@ -394,6 +394,22 @@ export class VotingSessionService {
         return toResponse(updated, new Date(updated.endDate));
     }
 
+    /** Only an upcoming session can be deleted: from the moment voting opens it is a record. */
+    async delete(orgId: string, id: string, now = new Date()): Promise<void> {
+        const session = await this.findOwned(orgId, id);
+        if (statusAt(session.startDate, session.endDate, now) !== 'upcoming') {
+            throw new ConflictException('Only an upcoming voting session can be deleted');
+        }
+        const { deletedCount } = await VotingSession.deleteOne({
+            _id: session._id,
+            orgId: session.orgId,
+            ...statusFilter('upcoming', new Date()),
+        });
+        if (deletedCount === 0) {
+            throw new ConflictException('Only an upcoming voting session can be deleted');
+        }
+    }
+
     /**
      * Applies `update` only if the session is still in `status` at the moment of
      * the write and nobody else changed it since it was read (`__v`). The checks

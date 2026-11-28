@@ -57,6 +57,7 @@ router.put(
     validator.validate(ReplacePositionsDto),
     votingSessionController.replacePositions,
 );
+router.delete('/:id', writeLimiter, validateObjectId('id'), votingSessionController.delete);
 router.post('/:id/end', writeLimiter, validateObjectId('id'), votingSessionController.end);
 
 export default router;

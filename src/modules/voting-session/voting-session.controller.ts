@@ -83,4 +83,9 @@ export class VotingSessionController {
             new ResponseDto(ResponseStatus.SUCCESS, 'Voting session ended successfully', session),
         );
     };
+
+    delete = async (req: Request<{ id: string }>, res: Response) => {
+        await this.votingSessionService.delete(orgIdOf(req), req.params.id);
+        res.status(HttpStatus.NO_CONTENT).send();
+    };
 }
