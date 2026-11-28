@@ -1,0 +1,609 @@
+openapi: 3.1.0
+info:
+    title: Quorum API
+    version: 1.0.0
+    description: |
+        Multi-tenant online voting. Organizations sign in with an emailed one-time code and manage
+        their voting sessions. Every response body is a `ResponseDto` (`status`, `message`, `data`),
+        except 204 responses, which have no body.
+
+        Admin routes need the httpOnly `organization-token` cookie set by `POST /auth/login`. The
+        frontend must be on the same site as the API (ADR 0001).
+
+        Dates are ISO 8601. Dates sent to the API must include a time and a timezone (`Z` or an
+        offset). Dates returned are UTC.
+
+        This file is the reference. `test/docs/openapi.test.ts` fails when a route is missing here or
+        a path here has no route. Swagger UI at `/api/docs` is served in development only and is not
+        listed below.
+servers:
+    - url: /api
+tags:
+    - name: Health
+    - name: Docs
+    - name: Organizations
+    - name: Auth
+    - name: Voting sessions
+
+paths:
+    /health:
+        get:
+            tags: [Health]
+            summary: Health check
+            description: 200 while MongoDB is connected, 503 otherwise. Never rate limited.
+            operationId: getHealth
+            responses:
+                '200':
+                    description: The database is up.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/HealthResponse' }
+                '503':
+                    description: The database is down.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/HealthResponse' }
+
+    /openapi.json:
+        get:
+            tags: [Docs]
+            summary: This document, as JSON
+            operationId: getOpenApi
+            responses:
+                '200':
+                    description: The OpenAPI document.
+                    content:
+                        application/json:
+                            schema: { type: object }
+
+    /organizations:
+        post:
+            tags: [Organizations]
+            summary: Register an organization
+            operationId: createOrganization
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/CreateOrganization' }
+            responses:
+                '201':
+                    description: Created.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/OrganizationResponse' }
+                '400': { $ref: '#/components/responses/BadRequest' }
+                '409': { $ref: '#/components/responses/Conflict' }
+                '413': { $ref: '#/components/responses/PayloadTooLarge' }
+                '429': { $ref: '#/components/responses/TooManyRequests' }
+
+    /organizations/{organizationId}:
+        parameters:
+            - name: organizationId
+              in: path
+              required: true
+              description: The signed-in organization's id, or `me`.
+              schema:
+                  oneOf:
+                      - $ref: '#/components/schemas/ObjectId'
+                      - const: me
+        get:
+            tags: [Organizations]
+            summary: Read your organization
+            operationId: getOrganization
+            security: [{ organizationCookie: [] }]
+            responses:
+                '200':
+                    description: The organization.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/OrganizationResponse' }
+                '400': { $ref: '#/components/responses/BadRequest' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+        put:
+            tags: [Organizations]
+            summary: Update your organization
+            operationId: updateOrganization
+            security: [{ organizationCookie: [] }]
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/UpdateOrganization' }
+            responses:
+                '200':
+                    description: The updated organization.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/OrganizationResponse' }
+                '400': { $ref: '#/components/responses/BadRequest' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        delete:
+            tags: [Organizations]
+            summary: Delete your organization and all its voting sessions
+            description: |
+                Deletes the organization and every one of its voting sessions in one transaction.
+                Refused with 409 while one of its sessions is live.
+            operationId: deleteOrganization
+            security: [{ organizationCookie: [] }]
+            responses:
+                '204': { description: Deleted. }
+                '400': { $ref: '#/components/responses/BadRequest' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '403': { $ref: '#/components/responses/Forbidden' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
+
+    /auth/login:
+        post:
+            tags: [Auth]
+            summary: Request or verify a sign-in code
+            description: |
+                Without `code`: emails a 6-digit code valid for 10 minutes (answers 200 either way).
+                With `code`: checks it and, if right, sets the `organization-token` cookie. Five wrong
+                codes burn it. Limited to 20 requests per 15 minutes per IP, and 5 code sends per hour
+                per email.
+            operationId: login
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/Login' }
+            responses:
+                '200':
+                    description: Code sent, or signed in.
+                    headers:
+                        Set-Cookie:
+                            description: '`organization-token`, httpOnly, SameSite=Strict, when signed in.'
+                            schema: { type: string }
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/MessageResponse' }
+                '400': { $ref: '#/components/responses/BadRequest' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '429': { $ref: '#/components/responses/TooManyRequests' }
+
+    /auth/logout:
+        post:
+            tags: [Auth]
+            summary: Sign out
+            operationId: logout
+            security: [{ organizationCookie: [] }]
+            responses:
+                '200':
+                    description: Signed out; the cookie is cleared.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/MessageResponse' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+
+    /voting-sessions:
+        post:
+            tags: [Voting sessions]
+            summary: Create a voting session with its ballot
+            description: |
+                The window must last 15 minutes to 30 days. `startDate` may be up to 1 minute in the
+                past and at most 1 year ahead. Position titles are unique within the session and
+                candidate names unique within a position (case-insensitive). At most 500 candidates in
+                total. Bodies up to 2 MB.
+            operationId: createVotingSession
+            security: [{ organizationCookie: [] }]
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/CreateVotingSession' }
+            responses:
+                '201':
+                    description: Created.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/VotingSessionResponse' }
+                '400': { $ref: '#/components/responses/BadRequest' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '413': { $ref: '#/components/responses/PayloadTooLarge' }
+                '429': { $ref: '#/components/responses/TooManyRequests' }
+        get:
+            tags: [Voting sessions]
+            summary: List your voting sessions
+            description: Newest `startDate` first. Summaries only; read one session for its ballot.
+            operationId: listVotingSessions
+            security: [{ organizationCookie: [] }]
+            parameters:
+                - name: status
+                  in: query
+                  schema: { $ref: '#/components/schemas/SessionStatus' }
+                - name: page
+                  in: query
+                  schema: { type: integer, minimum: 1, default: 1 }
+                - name: limit
+                  in: query
+                  schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+            responses:
+                '200':
+                    description: One page of sessions.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/VotingSessionPageResponse' }
+                '400': { $ref: '#/components/responses/BadRequest' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+
+    /voting-sessions/{id}:
+        parameters:
+            - $ref: '#/components/parameters/SessionId'
+        get:
+            tags: [Voting sessions]
+            summary: Read a voting session with its ballot
+            operationId: getVotingSession
+            security: [{ organizationCookie: [] }]
+            responses:
+                '200':
+                    description: The session.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/VotingSessionResponse' }
+                '400': { $ref: '#/components/responses/BadRequest' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '404': { $ref: '#/components/responses/NotFound' }
+        patch:
+            tags: [Voting sessions]
+            summary: Change a voting session's details or dates
+            description: |
+                Upcoming: any field, with the create window rules. Live: `title`, `description`, and
+                `endDate` to a time after now (the window stays at most 30 days); `startDate` is 409.
+                Ended: 409.
+            operationId: updateVotingSession
+            security: [{ organizationCookie: [] }]
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/UpdateVotingSession' }
+            responses:
+                '200':
+                    description: The updated session.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/VotingSessionResponse' }
+                '400': { $ref: '#/components/responses/BadRequest' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
+                '413': { $ref: '#/components/responses/PayloadTooLarge' }
+                '429': { $ref: '#/components/responses/TooManyRequests' }
+        delete:
+            tags: [Voting sessions]
+            summary: Delete an upcoming voting session
+            operationId: deleteVotingSession
+            security: [{ organizationCookie: [] }]
+            responses:
+                '204': { description: Deleted. }
+                '400': { $ref: '#/components/responses/BadRequest' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
+                '429': { $ref: '#/components/responses/TooManyRequests' }
+
+    /voting-sessions/{id}/positions:
+        parameters:
+            - $ref: '#/components/parameters/SessionId'
+        put:
+            tags: [Voting sessions]
+            summary: Replace the ballot of an upcoming voting session
+            description: |
+                Replaces every position and candidate. Send an existing `_id` to keep it (a candidate's
+                under the position it belongs to); items without `_id` get new ids; any other `_id` is
+                400. Array order is display order. Same limits as create. Bodies up to 2 MB.
+            operationId: replaceVotingSessionPositions
+            security: [{ organizationCookie: [] }]
+            requestBody:
+                required: true
+                content:
+                    application/json:
+                        schema: { $ref: '#/components/schemas/ReplacePositions' }
+            responses:
+                '200':
+                    description: The updated session.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/VotingSessionResponse' }
+                '400': { $ref: '#/components/responses/BadRequest' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
+                '413': { $ref: '#/components/responses/PayloadTooLarge' }
+                '429': { $ref: '#/components/responses/TooManyRequests' }
+
+    /voting-sessions/{id}/end:
+        parameters:
+            - $ref: '#/components/parameters/SessionId'
+        post:
+            tags: [Voting sessions]
+            summary: End a live voting session now
+            description: Sets `endDate` to the server's current time. Upcoming or ended sessions are 409.
+            operationId: endVotingSession
+            security: [{ organizationCookie: [] }]
+            responses:
+                '200':
+                    description: The ended session.
+                    content:
+                        application/json:
+                            schema: { $ref: '#/components/schemas/VotingSessionResponse' }
+                '400': { $ref: '#/components/responses/BadRequest' }
+                '401': { $ref: '#/components/responses/Unauthorized' }
+                '404': { $ref: '#/components/responses/NotFound' }
+                '409': { $ref: '#/components/responses/Conflict' }
+                '429': { $ref: '#/components/responses/TooManyRequests' }
+
+components:
+    securitySchemes:
+        organizationCookie:
+            type: apiKey
+            in: cookie
+            name: organization-token
+
+    parameters:
+        SessionId:
+            name: id
+            in: path
+            required: true
+            schema: { $ref: '#/components/schemas/ObjectId' }
+
+    responses:
+        BadRequest:
+            description: Invalid input. `message` lists the problems.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/ErrorResponse' }
+        Unauthorized:
+            description: Not signed in, or the token or code is invalid.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/ErrorResponse' }
+        Forbidden:
+            description: Not your organization.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/ErrorResponse' }
+        NotFound:
+            description: Not found. Another organization's voting session is also reported as not found.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/ErrorResponse' }
+        Conflict:
+            description: The resource exists, or its current state does not allow the change.
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/ErrorResponse' }
+        PayloadTooLarge:
+            description: The body is over the limit (100 kb, or 2 MB on the ballot-writing routes).
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/ErrorResponse' }
+        TooManyRequests:
+            description: Rate limited. `Retry-After` says when to try again.
+            headers:
+                Retry-After:
+                    schema: { type: integer }
+            content:
+                application/json:
+                    schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+    schemas:
+        ObjectId:
+            type: string
+            pattern: '^[0-9a-fA-F]{24}$'
+        ZonedDateTime:
+            type: string
+            format: date-time
+            description: ISO 8601 with a time and `Z` or an offset, for example `2027-01-10T10:00:00+01:00`.
+            pattern: '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$'
+
+        ErrorResponse:
+            type: object
+            required: [status, message]
+            properties:
+                status: { const: error }
+                message: { type: string }
+                data:
+                    type: object
+                    properties:
+                        reason: { type: string }
+                        requestId:
+                            type: string
+                            description: On 5xx responses, to quote when reporting the problem.
+        MessageResponse:
+            type: object
+            required: [status, message]
+            properties:
+                status: { const: success }
+                message: { type: string }
+        HealthResponse:
+            type: object
+            required: [status, message, data]
+            properties:
+                status: { enum: [success, error] }
+                message: { type: string }
+                data:
+                    type: object
+                    properties:
+                        db: { enum: [up, down] }
+
+        CreateOrganization:
+            type: object
+            additionalProperties: false
+            required: [name, email]
+            properties:
+                name: { type: string, minLength: 1 }
+                email: { type: string, format: email }
+                description: { type: string }
+        UpdateOrganization:
+            type: object
+            additionalProperties: false
+            properties:
+                name: { type: string }
+                description: { type: string }
+        Organization:
+            type: object
+            properties:
+                _id: { $ref: '#/components/schemas/ObjectId' }
+                name: { type: string }
+                email: { type: string, format: email }
+                description: { type: string }
+                createdAt: { type: string, format: date-time }
+                updatedAt: { type: string, format: date-time }
+        OrganizationResponse:
+            type: object
+            required: [status, message, data]
+            properties:
+                status: { const: success }
+                message: { type: string }
+                data: { $ref: '#/components/schemas/Organization' }
+
+        Login:
+            type: object
+            additionalProperties: false
+            required: [email]
+            properties:
+                email: { type: string, format: email }
+                code:
+                    type: string
+                    pattern: '^\d{6}$'
+                    description: Omit to request a code; send it to sign in.
+
+        SessionStatus:
+            type: string
+            enum: [upcoming, live, ended]
+            description: Computed from the dates. upcoming before startDate, live until endDate, ended after.
+        CandidateInput:
+            type: object
+            additionalProperties: false
+            required: [name]
+            properties:
+                _id:
+                    $ref: '#/components/schemas/ObjectId'
+                    description: Only on a positions replace, to keep an existing candidate.
+                name: { type: string, minLength: 1, maxLength: 200 }
+                tagline: { type: string, maxLength: 280 }
+                avatarUrl: { type: string, format: uri, pattern: '^https://', maxLength: 2048 }
+        PositionInput:
+            type: object
+            additionalProperties: false
+            required: [title, candidates]
+            properties:
+                _id:
+                    $ref: '#/components/schemas/ObjectId'
+                    description: Only on a positions replace, to keep an existing position.
+                title: { type: string, minLength: 1, maxLength: 200 }
+                description: { type: string, maxLength: 1000 }
+                candidates:
+                    type: array
+                    minItems: 1
+                    maxItems: 50
+                    items: { $ref: '#/components/schemas/CandidateInput' }
+        CreateVotingSession:
+            type: object
+            additionalProperties: false
+            required: [title, startDate, endDate, positions]
+            properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+                description: { type: string, maxLength: 2000 }
+                startDate: { $ref: '#/components/schemas/ZonedDateTime' }
+                endDate: { $ref: '#/components/schemas/ZonedDateTime' }
+                positions:
+                    type: array
+                    minItems: 1
+                    maxItems: 50
+                    items: { $ref: '#/components/schemas/PositionInput' }
+        UpdateVotingSession:
+            type: object
+            additionalProperties: false
+            minProperties: 1
+            properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+                description: { type: string, maxLength: 2000 }
+                startDate: { $ref: '#/components/schemas/ZonedDateTime' }
+                endDate: { $ref: '#/components/schemas/ZonedDateTime' }
+        ReplacePositions:
+            type: object
+            additionalProperties: false
+            required: [positions]
+            properties:
+                positions:
+                    type: array
+                    minItems: 1
+                    maxItems: 50
+                    items: { $ref: '#/components/schemas/PositionInput' }
+
+        Candidate:
+            type: object
+            required: [_id, name]
+            properties:
+                _id: { $ref: '#/components/schemas/ObjectId' }
+                name: { type: string }
+                tagline: { type: string }
+                avatarUrl: { type: string }
+        Position:
+            type: object
+            required: [_id, title, candidates]
+            properties:
+                _id: { $ref: '#/components/schemas/ObjectId' }
+                title: { type: string }
+                description: { type: string }
+                candidates:
+                    type: array
+                    items: { $ref: '#/components/schemas/Candidate' }
+        VotingSessionSummary:
+            type: object
+            required: [_id, title, code, startDate, endDate, status, createdAt, updatedAt]
+            properties:
+                _id: { $ref: '#/components/schemas/ObjectId' }
+                title: { type: string }
+                description: { type: string }
+                code:
+                    type: string
+                    pattern: '^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$'
+                    description: What voters type to find the session. Never changes.
+                startDate: { type: string, format: date-time }
+                endDate: { type: string, format: date-time }
+                status: { $ref: '#/components/schemas/SessionStatus' }
+                positionCount: { type: integer }
+                createdAt: { type: string, format: date-time }
+                updatedAt: { type: string, format: date-time }
+        VotingSession:
+            allOf:
+                - $ref: '#/components/schemas/VotingSessionSummary'
+                - type: object
+                  required: [positions]
+                  properties:
+                      positions:
+                          type: array
+                          items: { $ref: '#/components/schemas/Position' }
+        VotingSessionResponse:
+            type: object
+            required: [status, message, data]
+            properties:
+                status: { const: success }
+                message: { type: string }
+                data: { $ref: '#/components/schemas/VotingSession' }
+        VotingSessionPageResponse:
+            type: object
+            required: [status, message, data]
+            properties:
+                status: { const: success }
+                message: { type: string }
+                data:
+                    type: object
+                    required: [items, page, limit, total]
+                    properties:
+                        items:
+                            type: array
+                            items: { $ref: '#/components/schemas/VotingSessionSummary' }
+                        page: { type: integer }
+                        limit: { type: integer }
+                        total: { type: integer }

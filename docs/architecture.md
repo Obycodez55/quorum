@@ -18,6 +18,7 @@ What we are building, and why, is in [project.md](project.md).
 | Rate limiting           | `express-rate-limit` (memory store)        |
 | Logging                 | `pino`, `pino-http`                        |
 | Tests                   | Vitest, supertest, `mongodb-memory-server` |
+| API reference           | OpenAPI 3.1 (`docs/openapi.yaml`)          |
 | Package manager         | pnpm, `tsx` for the dev loop               |
 
 ## Folder layout
@@ -44,7 +45,7 @@ src/
                       logger, rate limits, secret helpers (crypto.ts), ObjectId params
 test/                 Vitest tests mirroring src/; support/ holds the DB and sign-in helpers
 templates/            EJS email templates
-docs/                 project.md, architecture.md, process.md, agents/ (skill config),
+docs/                 project.md, architecture.md, process.md, openapi.yaml, agents/ (skill config),
                       adr/ (added as decisions are made)
 ```
 
@@ -55,7 +56,8 @@ A feature owns everything about itself inside its module folder. Code shared by 
 ```text
 request
   -> request id + pino-http logging, cors, helmet,
-     json body parsing (100 kb), cookie-parser                   (app.ts)
+     json body parsing (2 MB on the two ballot-writing routes,
+     100 kb everywhere else), cookie-parser                      (app.ts)
   -> /api router                                                 (routes.ts)
   -> module router                                               (<feature>.routes.ts)
        -> AuthGuard.authorise()         reads + verifies the JWT cookie, sets req.organization
@@ -127,7 +129,7 @@ Admin sign-in is a two-step, passwordless flow:
 
 `POST /api/auth/login` is rate-limited: 20 requests per 15 minutes per IP (sending and verifying), and 5 code sends per hour per lower-cased email.
 
-`AuthGuard.authorise()` protects routes that need a signed-in organization. `AuthGuard.ownsOrganization()` restricts `/:organizationId` routes to the caller's own organization. Tenant isolation for later modules (sessions, voters, votes) follows the same idea: every query is filtered by `req.organization.id`.
+`AuthGuard.authorise()` protects routes that need a signed-in organization. `AuthGuard.ownsOrganization()` restricts `/:organizationId` routes to the caller's own organization. Tenant data (voting sessions, and later voters and ballots) has no organization in its URL: every query is filtered by `orgId: req.organization.id`, and another organization's record answers 404, as if it did not exist.
 
 ## Configuration
 
@@ -185,6 +187,22 @@ Add a new email by adding a template. Do not build HTML in code.
 
 `pnpm test` runs Vitest. Tests drive `createApp()` over HTTP with supertest. `useTestDatabase()` gives each test file its own one-node in-memory replica set (so transactions work), wipes collections, the email outbox and rate limits after each test. `EMAIL_TRANSPORT=memory` captures email, and `lastLoginCode()` / `signIn()` in `test/support/` sign in through the real flow. Tests never need Docker or send email.
 
+## Voting sessions
+
+`src/modules/voting-session/`. A session embeds its positions and candidates ([ADR 0002](adr/0002-embed-positions-and-candidates.md)), so every ballot write is one atomic document write.
+
+- `status` (`upcoming`, `live`, `ended`) is computed from the dates on every read (`statusAt`) and never stored. `statusFilter` is the same rule as a Mongo filter.
+- **State rules hold at write time.** A change is checked against the session as read, then written with `findOneAndUpdate` whose filter repeats the state (`statusFilter` at the moment of the write) and the version key (`__v`, incremented by every write). If the session went live, ended or was changed by someone else in between, nothing is written and the caller gets 409.
+- `PUT .../positions` replaces the tree but keeps every `_id` the client sends back, because ballots refer to them.
+- Writes are limited to 60 per 15 minutes per organization (keyed on `req.organization.id`).
+- Deleting an organization deletes its sessions in the same MongoDB transaction (`mongoose.connection.transaction`), and is refused while one is live.
+
+## API reference
+
+`docs/openapi.yaml` is the hand-written OpenAPI 3.1 reference for every route. `GET /api/openapi.json` serves it, and in development Swagger UI is at `/api/docs` (helmet's CSP is relaxed on that path only; it is not mounted in any other environment).
+
+`test/docs/openapi.test.ts` keeps it true: the document must validate, the routes in it must be exactly the routes Express serves, and real voting-session responses must match its schemas. **Adding or changing a route means changing `openapi.yaml` in the same change.**
+
 ## Adding a feature module
 
 1. Create `src/modules/<feature>/` with `model`, `dto`, `service`, `controller`, `routes`. Copy the `organization` module's shape.
@@ -193,4 +211,5 @@ Add a new email by adding a template. Do not build HTML in code.
 4. Scope every query to the signed-in organization.
 5. Mount the router in `src/routes.ts`, and add `validateObjectId(...)` for id params.
 6. Write HTTP tests in `test/modules/<feature>/`.
-7. Update the status table in [project.md](project.md).
+7. Document the routes in `docs/openapi.yaml`.
+8. Update the status table in [project.md](project.md).
