@@ -37,6 +37,8 @@ export interface IVotingSession extends Document<Types.ObjectId> {
     positions: IPosition[];
     createdAt: Date;
     updatedAt: Date;
+    /** Mongoose's version key, bumped on every write so concurrent edits can be detected. */
+    __v: number;
 }
 
 const candidateSchema = new Schema<ICandidate>({

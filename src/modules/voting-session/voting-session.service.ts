@@ -1,7 +1,8 @@
-import { mongo, PipelineStage, Types } from 'mongoose';
+import { mongo, PipelineStage, Types, UpdateQuery } from 'mongoose';
 import { generateSessionCode } from '../../utils/crypto';
 import {
     BadRequestException,
+    ConflictException,
     InternalServerException,
     NotFoundException,
 } from '../../utils/exceptions';
@@ -10,7 +11,9 @@ import {
     DEFAULT_PAGE_SIZE,
     ListVotingSessionsQueryDto,
     PositionInputDto,
+    ReplacePositionsDto,
     SessionStatus,
+    UpdateVotingSessionDto,
 } from './voting-session.dto';
 import { IPosition, IVotingSession, LIMITS, VotingSession } from './voting-session.model';
 
@@ -143,12 +146,16 @@ export function assertValidWindow(
         throw new BadRequestException('A voting session can last at most 30 days');
     }
     if (checkStart) {
-        if (startDate.getTime() < now.getTime() - WINDOW.startSkewMs) {
-            throw new BadRequestException('startDate cannot be in the past');
-        }
-        if (startDate.getTime() > now.getTime() + WINDOW.maxStartAheadMs) {
-            throw new BadRequestException('startDate must be within one year');
-        }
+        assertValidStart(startDate, now);
+    }
+}
+
+function assertValidStart(startDate: Date, now: Date): void {
+    if (startDate.getTime() < now.getTime() - WINDOW.startSkewMs) {
+        throw new BadRequestException('startDate cannot be in the past');
+    }
+    if (startDate.getTime() > now.getTime() + WINDOW.maxStartAheadMs) {
+        throw new BadRequestException('startDate must be within one year');
     }
 }
 
@@ -299,6 +306,122 @@ export class VotingSessionService {
 
     async get(orgId: string, id: string, now = new Date()): Promise<VotingSessionResponse> {
         return toResponse(await this.findOwned(orgId, id), now);
+    }
+
+    /**
+     * Upcoming: any field. Live: title and description, and endDate to a time
+     * after now (within the 30-day cap). Ended: nothing.
+     */
+    async update(
+        orgId: string,
+        id: string,
+        input: UpdateVotingSessionDto,
+        now = new Date(),
+    ): Promise<VotingSessionResponse> {
+        if (Object.keys(input).length === 0) {
+            throw new BadRequestException('Send at least one field to change');
+        }
+        const session = await this.findOwned(orgId, id);
+        const status = statusAt(session.startDate, session.endDate, now);
+        if (status === 'ended') {
+            throw new ConflictException('An ended voting session cannot be changed');
+        }
+
+        const startDate = input.startDate ? new Date(input.startDate) : session.startDate;
+        const endDate = input.endDate ? new Date(input.endDate) : session.endDate;
+        if (status === 'live') {
+            if (input.startDate !== undefined) {
+                throw new ConflictException('startDate cannot change once voting has started');
+            }
+            if (input.endDate !== undefined) {
+                if (endDate <= now) {
+                    throw new BadRequestException(
+                        'endDate must be in the future; use the end route to end voting now',
+                    );
+                }
+                if (endDate.getTime() - startDate.getTime() > WINDOW.maxLengthMs) {
+                    throw new BadRequestException('A voting session can last at most 30 days');
+                }
+            }
+        } else {
+            assertValidWindow(startDate, endDate, now, {
+                checkStart: input.startDate !== undefined,
+            });
+        }
+
+        const changes: Partial<Pick<IVotingSession, 'title' | 'description'>> & {
+            startDate?: Date;
+            endDate?: Date;
+        } = {};
+        if (input.title !== undefined) changes.title = input.title;
+        if (input.description !== undefined) changes.description = input.description;
+        if (input.startDate !== undefined) changes.startDate = startDate;
+        if (input.endDate !== undefined) changes.endDate = endDate;
+
+        const updated = await this.writeInState(session, status, { $set: changes });
+        return toResponse(updated, now);
+    }
+
+    /** Replaces the ballot while the session is upcoming, keeping every `_id` sent back. */
+    async replacePositions(
+        orgId: string,
+        id: string,
+        input: ReplacePositionsDto,
+        now = new Date(),
+    ): Promise<VotingSessionResponse> {
+        const session = await this.findOwned(orgId, id);
+        const status = statusAt(session.startDate, session.endDate, now);
+        if (status !== 'upcoming') {
+            throw new ConflictException(
+                'Positions and candidates cannot change once voting has started',
+            );
+        }
+        const positions = buildPositions(input.positions, session.positions);
+        const updated = await this.writeInState(session, status, { $set: { positions } });
+        return toResponse(updated, now);
+    }
+
+    /** Ends a live session now. */
+    async end(orgId: string, id: string, now = new Date()): Promise<VotingSessionResponse> {
+        const session = await this.findOwned(orgId, id);
+        const status = statusAt(session.startDate, session.endDate, now);
+        if (status !== 'live') {
+            throw new ConflictException('Only a live voting session can be ended');
+        }
+        const updated = await this.writeInState(session, status, (writeNow) => ({
+            $set: { endDate: writeNow },
+        }));
+        return toResponse(updated, new Date(updated.endDate));
+    }
+
+    /**
+     * Applies `update` only if the session is still in `status` at the moment of
+     * the write and nobody else changed it since it was read (`__v`). The checks
+     * done before the write were against that read; this makes them hold.
+     */
+    private async writeInState(
+        session: IVotingSession,
+        status: SessionStatus,
+        update: UpdateQuery<IVotingSession> | ((writeNow: Date) => UpdateQuery<IVotingSession>),
+    ): Promise<IVotingSession> {
+        const writeNow = new Date();
+        const query = typeof update === 'function' ? update(writeNow) : update;
+        const updated = await VotingSession.findOneAndUpdate(
+            {
+                _id: session._id,
+                orgId: session.orgId,
+                __v: session.__v,
+                ...statusFilter(status, writeNow),
+            },
+            { ...query, $inc: { __v: 1 } },
+            { new: true, runValidators: true },
+        );
+        if (!updated) {
+            throw new ConflictException(
+                'The voting session changed while it was being updated; read it again and retry',
+            );
+        }
+        return updated;
     }
 
     /** Another organization's session is reported as missing, never as forbidden. */

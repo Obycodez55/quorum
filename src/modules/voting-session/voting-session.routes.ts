@@ -5,7 +5,12 @@ import { validateObjectId } from '../../utils/validate-object-id';
 import { rateLimit } from '../../utils/rate-limit';
 import { VotingSessionController } from './voting-session.controller';
 import { VotingSessionService } from './voting-session.service';
-import { CreateVotingSessionDto, ListVotingSessionsQueryDto } from './voting-session.dto';
+import {
+    CreateVotingSessionDto,
+    ListVotingSessionsQueryDto,
+    ReplacePositionsDto,
+    UpdateVotingSessionDto,
+} from './voting-session.dto';
 
 const router = Router();
 const votingSessionService = new VotingSessionService();
@@ -38,5 +43,20 @@ router.get(
     votingSessionController.list,
 );
 router.get('/:id', validateObjectId('id'), votingSessionController.get);
+router.patch(
+    '/:id',
+    writeLimiter,
+    validateObjectId('id'),
+    validator.validate(UpdateVotingSessionDto),
+    votingSessionController.update,
+);
+router.put(
+    '/:id/positions',
+    writeLimiter,
+    validateObjectId('id'),
+    validator.validate(ReplacePositionsDto),
+    votingSessionController.replacePositions,
+);
+router.post('/:id/end', writeLimiter, validateObjectId('id'), votingSessionController.end);
 
 export default router;

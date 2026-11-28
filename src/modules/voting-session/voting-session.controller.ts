@@ -3,7 +3,12 @@ import { ResponseDto, ResponseStatus } from '../../dtos/response.dto';
 import { HttpStatus } from '../../utils/http-enum';
 import { UnauthorizedException } from '../../utils/exceptions';
 import { VotingSessionService } from './voting-session.service';
-import { CreateVotingSessionDto, ListVotingSessionsQueryDto } from './voting-session.dto';
+import {
+    CreateVotingSessionDto,
+    ListVotingSessionsQueryDto,
+    ReplacePositionsDto,
+    UpdateVotingSessionDto,
+} from './voting-session.dto';
 
 /** Every route sits behind AuthGuard.authorise(); this only narrows the type. */
 function orgIdOf(req: Pick<Request, 'organization'>): string {
@@ -41,6 +46,41 @@ export class VotingSessionController {
         const session = await this.votingSessionService.get(orgIdOf(req), req.params.id);
         res.status(HttpStatus.OK).send(
             new ResponseDto(ResponseStatus.SUCCESS, 'Voting session fetched successfully', session),
+        );
+    };
+
+    update = async (
+        req: Request<{ id: string }, unknown, UpdateVotingSessionDto>,
+        res: Response,
+    ) => {
+        const session = await this.votingSessionService.update(
+            orgIdOf(req),
+            req.params.id,
+            req.body,
+        );
+        res.status(HttpStatus.OK).send(
+            new ResponseDto(ResponseStatus.SUCCESS, 'Voting session updated successfully', session),
+        );
+    };
+
+    replacePositions = async (
+        req: Request<{ id: string }, unknown, ReplacePositionsDto>,
+        res: Response,
+    ) => {
+        const session = await this.votingSessionService.replacePositions(
+            orgIdOf(req),
+            req.params.id,
+            req.body,
+        );
+        res.status(HttpStatus.OK).send(
+            new ResponseDto(ResponseStatus.SUCCESS, 'Positions updated successfully', session),
+        );
+    };
+
+    end = async (req: Request<{ id: string }>, res: Response) => {
+        const session = await this.votingSessionService.end(orgIdOf(req), req.params.id);
+        res.status(HttpStatus.OK).send(
+            new ResponseDto(ResponseStatus.SUCCESS, 'Voting session ended successfully', session),
         );
     };
 }

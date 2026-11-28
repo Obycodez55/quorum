@@ -139,3 +139,36 @@ export class ListVotingSessionsQueryDto {
     @Max(MAX_PAGE_SIZE)
     limit?: number;
 }
+
+/** Every field optional; the service refuses an empty update and applies the state rules. */
+export class UpdateVotingSessionDto {
+    @trim()
+    @IsOptional()
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(LIMITS.titleLength)
+    title?: string;
+
+    @trim()
+    @IsOptional()
+    @IsString()
+    @MaxLength(LIMITS.sessionDescriptionLength)
+    description?: string;
+
+    @IsOptional()
+    @zonedDate()
+    startDate?: string;
+
+    @IsOptional()
+    @zonedDate()
+    endDate?: string;
+}
+
+export class ReplacePositionsDto {
+    @IsArray()
+    @ArrayMinSize(1)
+    @ArrayMaxSize(LIMITS.positionsPerSession)
+    @ValidateNested({ each: true })
+    @Type(() => PositionInputDto)
+    positions!: PositionInputDto[];
+}
