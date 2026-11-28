@@ -19,13 +19,13 @@ An election platform is judged on trust. The [security rules](#security-rules-an
 
 ## Core features
 
-| Feature               | What it does                                                                                    | Notes                                            |
-| --------------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------ |
-| Organizations         | Register an organization with a name, email and optional description. Admins sign in by emailed one-time code. | The organization is the tenant that owns everything else. |
-| Voting sessions       | Define an election: title, description, positions, candidates, start and end time, `allowAll` flag. | Generates the session code voters use to enter. |
-| Accreditation         | Add voters to a session and issue their credentials by email.                                   | Flow below.                                      |
-| Voting                | An accredited voter picks one candidate per position.                                           | Only open between the session's start and end.   |
-| Live results          | Serves results for a session as votes come in, for the frontend's live page.                    | Visibility rules are an open decision.           |
+| Feature         | What it does                                                                                                   | Notes                                                     |
+| --------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Organizations   | Register an organization with a name, email and optional description. Admins sign in by emailed one-time code. | The organization is the tenant that owns everything else. |
+| Voting sessions | Define an election: title, description, positions, candidates, start and end time, `allowAll` flag.            | Generates the session code voters use to enter.           |
+| Accreditation   | Add voters to a session and issue their credentials by email.                                                  | Flow below.                                               |
+| Voting          | An accredited voter picks one candidate per position.                                                          | Only open between the session's start and end.            |
+| Live results    | Serves results for a session as votes come in, for the frontend's live page.                                   | Visibility rules are an open decision.                    |
 
 ## Accreditation and voting flow
 
@@ -44,14 +44,14 @@ Step 1 and where OTP applies are interpretations of the original whiteboard note
 
 Six MongoDB collections. Every document also has `_id`, `createdAt` and `updatedAt` (Mongoose `timestamps: true`).
 
-| Entity        | Fields                                                                                  | Relations and constraints                                              |
-| ------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| Organization  | `name` (required), `email` (required, unique), `description` (optional)                 | Has many VotingSessions through `VotingSession.orgId`.                 |
-| VotingSession | `orgId`, `title`, `description`, `code`, `startDate`, `endDate`, `allowAll` (boolean)   | `code` is unique across the platform. `endDate` must be after `startDate`. |
-| Position      | `title`, `description`, `votingSessionId`                                               | Has many Candidates through `Candidate.positionId`.                    |
-| Candidate     | `name`, `positionId`, `avatarUrl`, `tagline`                                            | Belongs to exactly one Position.                                       |
-| Voter         | `email`, `votingSessionId`, `orgId`, `password` (bcrypt hash)                           | Unique on (`votingSessionId`, `email`). `password` is never returned.  |
-| Vote          | `voterId`, `candidateId`, `positionId`                                                  | Unique on (`voterId`, `positionId`): one vote per voter per position.  |
+| Entity        | Fields                                                                                | Relations and constraints                                                  |
+| ------------- | ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| Organization  | `name` (required), `email` (required, unique), `description` (optional)               | Has many VotingSessions through `VotingSession.orgId`.                     |
+| VotingSession | `orgId`, `title`, `description`, `code`, `startDate`, `endDate`, `allowAll` (boolean) | `code` is unique across the platform. `endDate` must be after `startDate`. |
+| Position      | `title`, `description`, `votingSessionId`                                             | Has many Candidates through `Candidate.positionId`.                        |
+| Candidate     | `name`, `positionId`, `avatarUrl`, `tagline`                                          | Belongs to exactly one Position.                                           |
+| Voter         | `email`, `votingSessionId`, `orgId`, `password` (bcrypt hash)                         | Unique on (`votingSessionId`, `email`). `password` is never returned.      |
+| Vote          | `voterId`, `candidateId`, `positionId`                                                | Unique on (`voterId`, `positionId`): one vote per voter per position.      |
 
 Supporting collection: `LoginCode` holds hashed, expiring admin sign-in codes.
 
@@ -65,7 +65,7 @@ Why the model looks like this (changes from the first sketch):
 
 ## Security rules and integrity constraints
 
-- **Hash every secret.** Passwords and OTPs are stored as bcrypt hashes (cost 10 or higher). The plain value exists only in the email and is never stored or logged.
+- **Hash every secret.** Passwords and OTPs are stored as bcrypt hashes (cost 10 or higher). The plain value exists only in the email and is never stored or logged. The one exception is the development-only `console` email transport, which prints emails (codes included) to the developer's terminal; config validation refuses it outside `NODE_ENV=development`.
 - **Use `crypto` for anything secret.** `Math.random` must not produce passwords, OTPs or session codes.
 - **Never return a hash.** Secret fields use `select: false`, and responses return explicit shapes.
 - **Enforce the voting window on the server.** Every vote request checks `startDate <= now <= endDate`. Hiding a button is not a control.
@@ -79,31 +79,31 @@ Why the model looks like this (changes from the first sketch):
 
 ## Phases
 
-We build in phases. Each phase is a feature issue on GitHub, taken through the process in [process.md](process.md): grill, RFC, vertical slices, review, end-to-end check. A phase is done when its slices are merged, the audit is clean, and the status table below is updated.
+We build in phases. Each phase is a feature issue on GitHub, taken through the process in [process.md](process.md): grill, design on the issue, vertical slices, review, end-to-end check. A phase is done when its slices are merged, the audit is clean, and the status table below is updated.
 
-| # | Phase | Delivers | Settle before starting |
-|---|---|---|---|
-| 0 | **Foundations** | The shared tools later phases build on: safe startup and shutdown, test harness with in-memory MongoDB and a stubbed email service, local MongoDB as a replica set (for transactions), rate limiting, secret-generation helpers, structured logging, ID validation, CORS for the frontend, health check, config validation, lint/format/CI, dependency clean-up | Nothing open |
-| 1 | **Voting sessions** | Create, read, update and delete sessions with their positions and candidates in one transactional request; unique session codes; time-window validation; tenant scoping; OpenAPI reference starts here | Meaning of `allowAll`; secret or auditable ballot (it shapes the Vote model) |
-| 2 | **Accreditation** | Add voters to a session, generate and hash credentials, email them, list and remove voters | How voters are added; voter roster scope |
-| 3 | **Voting** | Voter sign-in with session code, email and password; cast a ballot with every check in the flow; one vote per position enforced by index; credential invalidated after voting; integrity tests | Where OTP applies; ballot rules |
-| 4 | **Live results** | Results aggregation per position and candidate, served by polling or server-sent events, with the agreed visibility rules | Live page visibility |
-| 5 | **Hardening and launch** | Production deployment, secrets management, backups, monitoring and alerts, a load test shaped like a real election, a review of the security rules | Hosting provider |
+| #   | Phase                    | Delivers                                                                                                                                                                                                                                                                                                                                                     | Settle before starting                                                       |
+| --- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------- |
+| 0   | **Foundations**          | The shared tools later phases build on: safe startup and shutdown, test harness with in-memory MongoDB and a stubbed email service, local MongoDB as a replica set (for transactions), rate limiting, secret-generation helpers, structured logging, ID validation, CORS for the frontend, health check, config validation, lint/format, dependency clean-up | Nothing open                                                                 |
+| 1   | **Voting sessions**      | Create, read, update and delete sessions with their positions and candidates in one transactional request; unique session codes; time-window validation; tenant scoping; OpenAPI reference starts here                                                                                                                                                       | Meaning of `allowAll`; secret or auditable ballot (it shapes the Vote model) |
+| 2   | **Accreditation**        | Add voters to a session, generate and hash credentials, email them, list and remove voters                                                                                                                                                                                                                                                                   | How voters are added; voter roster scope                                     |
+| 3   | **Voting**               | Voter sign-in with session code, email and password; cast a ballot with every check in the flow; one vote per position enforced by index; credential invalidated after voting; integrity tests                                                                                                                                                               | Where OTP applies; ballot rules                                              |
+| 4   | **Live results**         | Results aggregation per position and candidate, served by polling or server-sent events, with the agreed visibility rules                                                                                                                                                                                                                                    | Live page visibility                                                         |
+| 5   | **Hardening and launch** | Production deployment, CI (GitHub Actions), secrets management, backups, monitoring and alerts, a load test shaped like a real election, a review of the security rules                                                                                                                                                                                      | Hosting provider                                                             |
 
 Phases run in order. A later phase can start early only where it does not depend on an unsettled earlier boundary.
 
 ## Status
 
-| Area                         | State                                                        |
-| ---------------------------- | ------------------------------------------------------------ |
-| Organizations (CRUD)         | Done. Owner-only access to read, update and delete.          |
-| Admin sign-in (email OTP)    | Done. Hashed, 10-minute, single-use codes, 5 attempts.       |
-| Rate limiting                | Not started.                                                 |
-| Voting sessions              | Not started.                                                 |
-| Accreditation                | Not started.                                                 |
-| Voting                       | Not started.                                                 |
-| Live results                 | Not started.                                                 |
-| Automated tests              | Not started.                                                 |
+| Area                      | State                                                                |
+| ------------------------- | -------------------------------------------------------------------- |
+| Organizations (CRUD)      | Done. Owner-only access to read, update and delete.                  |
+| Admin sign-in (email OTP) | Done. Hashed, 10-minute, single-use codes, 5 attempts, rate-limited. |
+| Rate limiting             | Admin login limited (Phase 0). Memory store, one process only.       |
+| Voting sessions           | Not started.                                                         |
+| Accreditation             | Not started.                                                         |
+| Voting                    | Not started.                                                         |
+| Live results              | Not started.                                                         |
+| Automated tests           | Harness in place (Phase 0): HTTP tests on an in-memory replica set.  |
 
 Update this table in the same change that moves an area forward.
 

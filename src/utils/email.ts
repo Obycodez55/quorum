@@ -1,61 +1,40 @@
 import ejs from 'ejs';
 import path from 'path';
 import { InternalServerException } from './exceptions';
-import { BrevoClient } from '@getbrevo/brevo';
 import config from '../config/config';
-
+import { createEmailTransport, EmailTransport } from './email-transport';
 
 interface SendEmailOptions {
     to: string;
     subject: string;
     template: string;
-    data: any;
+    data: Record<string, unknown>;
 }
 
-
-const brevo = new BrevoClient({
-    apiKey: config.brevoApiKey
-})
-
-
 export class EmailService {
+    constructor(
+        private readonly transport: EmailTransport = createEmailTransport(config.emailTransport),
+    ) {}
 
-
-    private async renderTemplate(template: string, data: any): Promise<string> {
+    private async renderTemplate(template: string, data: Record<string, unknown>) {
         try {
             const templatePath = path.join(__dirname, '../../templates', `${template}.ejs`);
             return await ejs.renderFile(templatePath, data);
-        } catch (error) {
+        } catch {
             throw new InternalServerException('Failed to render template');
         }
     }
 
-
-    async sendEmail(options: SendEmailOptions) {
+    async sendEmail({ to, subject, template, data }: SendEmailOptions): Promise<void> {
+        const html = await this.renderTemplate(template, data);
         try {
-            const { to, subject, template, data } = options;
-            const html = await this.renderTemplate(template, data);
-            const response = await brevo.transactionalEmails.sendTransacEmail({
-                to: [{ email: to }],
-                subject: subject,
-                sender: {
-                    name: 'Quorum',
-                    email: config.brevoSenderEmail,
-                },
-                htmlContent: html,
-            });
-            return response;
-        } catch (error) {
+            await this.transport.send({ to, subject, html });
+        } catch {
             throw new InternalServerException('Failed to send email');
         }
     }
 
-    async sendMany(options: SendEmailOptions[]): Promise<any[]> {
-        try {
-            const responses = await Promise.all(options.map(option => this.sendEmail(option)));
-            return responses;
-        } catch (error) {
-            throw new InternalServerException('Failed to send emails');
-        }
+    async sendMany(options: SendEmailOptions[]): Promise<void> {
+        await Promise.all(options.map((option) => this.sendEmail(option)));
     }
 }

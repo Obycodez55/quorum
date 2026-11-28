@@ -1,6 +1,6 @@
-import { IsEmail, IsNotEmpty, IsNumberString, IsOptional, IsString, Length } from "class-validator";
+import { IsEmail, IsNotEmpty, IsNumberString, IsOptional, IsString, Length } from 'class-validator';
 
-export class OrganizationLoginDto{
+export class OrganizationLoginDto {
     @IsString()
     @IsNotEmpty()
     @IsEmail()
@@ -9,6 +9,6 @@ export class OrganizationLoginDto{
     @IsOptional()
     @IsNumberString()
     @IsNotEmpty()
-    @Length(6, 6, { message: "Code must be exactly 6 digits" })
+    @Length(6, 6, { message: 'Code must be exactly 6 digits' })
     code?: string;
 }

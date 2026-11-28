@@ -1,58 +1,75 @@
 {
-  "name": "quorum",
-  "version": "1.0.0",
-  "description": "",
-  "main": "dist/index.js",
-  "scripts": {
-    "start": "node dist/index.js",
-    "dev": "concurrently \"pnpm run watch-ts\" \"nodemon dist/index.js\"",
-    "build": "pnpm install && pnpm run clean && tsc",
-    "clean": "rimraf dist/",
-    "watch-ts": "tsc -w"
-  },
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/Obycodez55/quorum.git"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
-  "type": "commonjs",
-  "bugs": {
-    "url": "https://github.com/Obycodez55/quorum/issues"
-  },
-  "homepage": "https://github.com/Obycodez55/quorum#readme",
-  "devDependencies": {
-    "@types/bcrypt": "^6.0.0",
-    "@types/cookie-parser": "^1.4.10",
-    "@types/cors": "^2.8.19",
-    "@types/ejs": "^3.1.5",
-    "@types/express": "^5.0.6",
-    "@types/jsonwebtoken": "^9.0.10",
-    "@types/node": "^25.9.3",
-    "brevo": "link:@types/@getbrevo/brevo",
-    "concurrently": "^10.0.3",
-    "dotenv": "^17.4.2",
-    "eslint": "^10.5.0",
-    "express": "^5.2.1",
-    "install": "^0.13.0",
-    "nodemon": "^3.1.14",
-    "npm": "^11.17.0",
-    "prettier": "^3.8.4",
-    "rimraf": "^6.1.3",
-    "ts-node": "^10.9.2",
-    "typescript": "^6.0.3"
-  },
-  "dependencies": {
-    "@getbrevo/brevo": "^5.0.4",
-    "bcrypt": "^6.0.0",
-    "class-transformer": "^0.5.1",
-    "class-validator": "^0.15.1",
-    "cookie-parser": "^1.4.7",
-    "cors": "^2.8.6",
-    "ejs": "^6.0.1",
-    "helmet": "^8.2.0",
-    "jsonwebtoken": "^9.0.3",
-    "mongoose": "^9.7.0"
-  }
+    "name": "quorum",
+    "version": "1.0.0",
+    "description": "Multi-tenant online voting API",
+    "main": "dist/index.js",
+    "scripts": {
+        "dev": "tsx watch src/index.ts",
+        "build": "rimraf dist && tsc -p tsconfig.build.json",
+        "start": "node dist/index.js",
+        "typecheck": "tsc --noEmit -p .",
+        "lint": "eslint .",
+        "format": "prettier --write .",
+        "format:check": "prettier --check .",
+        "test": "vitest run",
+        "test:watch": "vitest",
+        "db:up": "docker compose up -d --wait",
+        "db:down": "docker compose down"
+    },
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/Obycodez55/quorum.git"
+    },
+    "keywords": [],
+    "author": "",
+    "license": "ISC",
+    "type": "commonjs",
+    "bugs": {
+        "url": "https://github.com/Obycodez55/quorum/issues"
+    },
+    "homepage": "https://github.com/Obycodez55/quorum#readme",
+    "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "@types/bcrypt": "^6.0.0",
+        "@types/cookie-parser": "^1.4.10",
+        "@types/cors": "^2.8.19",
+        "@types/ejs": "^3.1.5",
+        "@types/express": "^5.0.6",
+        "@types/jsonwebtoken": "^9.0.10",
+        "@types/node": "^25.9.3",
+        "@types/supertest": "^7.2.1",
+        "@vitest/coverage-v8": "^5.1.2",
+        "eslint": "^10.5.0",
+        "eslint-config-prettier": "^10.1.9",
+        "globals": "^17.14.0",
+        "mongodb-memory-server": "^11.4.0",
+        "pino-pretty": "^13.2.0",
+        "prettier": "^3.8.4",
+        "rimraf": "^6.1.3",
+        "supertest": "^7.3.2",
+        "tsx": "^4.23.15",
+        "typescript": "^6.0.3",
+        "typescript-eslint": "^8.74.0",
+        "vitest": "^5.1.2"
+    },
+    "dependencies": {
+        "@getbrevo/brevo": "^5.0.4",
+        "bcrypt": "^6.0.0",
+        "class-transformer": "^0.5.1",
+        "class-validator": "^0.15.1",
+        "cookie-parser": "^1.4.7",
+        "cors": "^2.8.6",
+        "dotenv": "^17.4.2",
+        "ejs": "^6.0.1",
+        "express": "^5.3.0",
+        "express-rate-limit": "^8.7.5",
+        "helmet": "^8.2.0",
+        "jsonwebtoken": "^9.0.3",
+        "mongoose": "^9.7.0",
+        "pino": "^10.4.0",
+        "pino-http": "^11.0.0"
+    },
+    "engines": {
+        "node": ">=22"
+    }
 }

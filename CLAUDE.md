@@ -6,14 +6,15 @@ Read before changing code:
 
 - [docs/project.md](docs/project.md): what we're building, the data model, the **security rules** (requirements, not suggestions), status and open decisions.
 - [docs/architecture.md](docs/architecture.md): folder layout, layer rules, errors, auth, how to add a module.
-- [docs/process.md](docs/process.md): how every feature is built: grill, RFC, vertical slices as stacked PRs, audit, end-to-end check. Follow it for any feature or phase work.
+- [docs/process.md](docs/process.md): how every feature is built: grill, design on the issue, vertical slices on one feature branch, one PR, audit, end-to-end check. Follow it for any feature or phase work.
 
 ## Commands
 
 - `pnpm install`: install dependencies
-- `pnpm dev`: compile in watch mode and restart on change (needs MongoDB on `MONGO_URI`)
-- `pnpm build`: clean build into `dist/`
-- `npx tsc --noEmit -p .`: type-check; run it before saying a change is done
+- `pnpm db:up` / `pnpm db:down`: start or stop the local MongoDB replica set (Docker)
+- `pnpm dev`: run the API with `tsx watch` (needs `pnpm db:up` first)
+- `pnpm build`: clean build of `src/` into `dist/`
+- `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm test`: run all four before saying a change is done. Until CI exists (phase 5), they are the gate.
 
 ## Conventions
 
@@ -42,7 +43,7 @@ When a change affects what's built or how it's built, update `docs/project.md` (
 
 ### Issue tracker
 
-Issues, RFC discussions and slices live in this repo's GitHub issues, worked with `gh`. See `docs/agents/issue-tracker.md`.
+Issues, design discussions and slices live in this repo's GitHub issues, worked with `gh`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
