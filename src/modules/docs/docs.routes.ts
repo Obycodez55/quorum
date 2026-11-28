@@ -1,7 +1,6 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 import { Router } from 'express';
-import helmet from 'helmet';
 import { parse } from 'yaml';
 import config from '../../config/config';
 
@@ -20,19 +19,11 @@ router.get('/openapi.json', (_req, res) => {
 });
 
 if (config.nodeEnv === 'development') {
-    // Loaded only here, so production never runs Swagger UI.
+    // Loaded only here, so production never runs Swagger UI. Its page loads only
+    // its own scripts, so it works under the app's default CSP.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const swaggerUi = require('swagger-ui-express') as typeof import('swagger-ui-express');
-    router.use(
-        '/docs',
-        // Swagger UI's page sets inline styles and loads its bundled script; relax the
-        // CSP for this development-only path and nowhere else.
-        helmet({
-            contentSecurityPolicy: { directives: { 'script-src': ["'self'", "'unsafe-inline'"] } },
-        }),
-        swaggerUi.serve,
-        swaggerUi.setup(openApi),
-    );
+    router.use('/docs', swaggerUi.serve, swaggerUi.setup(openApi));
 }
 
 export default router;

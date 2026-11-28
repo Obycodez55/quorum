@@ -199,7 +199,7 @@ Add a new email by adding a template. Do not build HTML in code.
 
 ## API reference
 
-`docs/openapi.yaml` is the hand-written OpenAPI 3.1 reference for every route. `GET /api/openapi.json` serves it, and in development Swagger UI is at `/api/docs` (helmet's CSP is relaxed on that path only; it is not mounted in any other environment).
+`docs/openapi.yaml` is the hand-written OpenAPI 3.1 reference for every route. `GET /api/openapi.json` serves it, and in development Swagger UI is at `/api/docs`, under the default CSP (it is not mounted in any other environment).
 
 `test/docs/openapi.test.ts` keeps it true: the document must validate, the routes in it must be exactly the routes Express serves, and real voting-session responses must match its schemas. **Adding or changing a route means changing `openapi.yaml` in the same change.**
 
