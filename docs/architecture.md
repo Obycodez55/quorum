@@ -6,16 +6,19 @@ What we are building, and why, is in [project.md](project.md).
 
 ## Stack
 
-| Concern                 | Choice                                   |
-| ----------------------- | ---------------------------------------- |
-| Runtime                 | Node.js, TypeScript (`strict`), CommonJS |
-| HTTP                    | Express 5                                |
-| Database                | MongoDB with Mongoose                    |
-| Validation              | `class-validator` + `class-transformer`  |
-| Auth                    | JWT in an httpOnly cookie, bcrypt hashes |
-| Email                   | Brevo transactional API, EJS templates   |
-| Security headers / CORS | `helmet`, `cors`                         |
-| Package manager         | pnpm                                     |
+| Concern                 | Choice                                     |
+| ----------------------- | ------------------------------------------ |
+| Runtime                 | Node.js, TypeScript (`strict`), CommonJS   |
+| HTTP                    | Express 5                                  |
+| Database                | MongoDB with Mongoose                      |
+| Validation              | `class-validator` + `class-transformer`    |
+| Auth                    | JWT in an httpOnly cookie, bcrypt hashes   |
+| Email                   | Brevo transactional API, EJS templates     |
+| Security headers / CORS | `helmet`, `cors`                           |
+| Rate limiting           | `express-rate-limit` (memory store)        |
+| Logging                 | `pino`, `pino-http`                        |
+| Tests                   | Vitest, supertest, `mongodb-memory-server` |
+| Package manager         | pnpm, `tsx` for the dev loop               |
 
 ## Folder layout
 
@@ -26,7 +29,8 @@ src/
   routes.ts           mounts each module's router under /api
   config/
     config.ts         the only place that reads process.env
-    db.ts             connects Mongoose
+    env.dto.ts        the shape of the environment, validated at start-up
+    db.ts             connects Mongoose, requires a replica set
   modules/            one folder per feature
     <feature>/
       <feature>.routes.ts      URL + method -> middleware -> controller method
@@ -36,7 +40,9 @@ src/
       <feature>.dto.ts         request shapes, validated with class-validator
   dtos/               shapes shared by every module (ResponseDto)
   types/              global type augmentation (req.organization)
-  utils/              cross-cutting pieces: auth guard, validator, errors, email
+  utils/              cross-cutting pieces: auth guard, validator, errors, email,
+                      logger, rate limits, secret helpers (crypto.ts), ObjectId params
+test/                 Vitest tests mirroring src/; support/ holds the DB and sign-in helpers
 templates/            EJS email templates
 docs/                 project.md, architecture.md, process.md, agents/ (skill config),
                       adr/ (added as decisions are made)
@@ -116,8 +122,10 @@ Errors use `"status": "error"`. A `204 No Content` response has no body.
 
 Admin sign-in is a two-step, passwordless flow:
 
-1. `POST /api/auth/login { email }`: if the organization exists, a 6-digit code (from `crypto.randomInt`) is bcrypt-hashed, stored in `LoginCode` with a 10-minute expiry, and emailed.
+1. `POST /api/auth/login { email }`: if the organization exists, a 6-digit code (`generateOtp()`, `000000`–`999999`) is hashed with `hashSecret()`, stored in `LoginCode` with a 10-minute expiry, and emailed.
 2. `POST /api/auth/login { email, code }`: the code is checked. A wrong code adds an attempt, and 5 wrong attempts burn it. A right code is deleted and a JWT `{ id, email }` is set as the httpOnly `organization-token` cookie (`sameSite: strict`, `secure` in production).
+
+`POST /api/auth/login` is rate-limited: 20 requests per 15 minutes per IP (sending and verifying), and 5 code sends per hour per lower-cased email.
 
 `AuthGuard.authorise()` protects routes that need a signed-in organization. `AuthGuard.ownsOrganization()` restricts `/:organizationId` routes to the caller's own organization. Tenant isolation for later modules (sessions, voters, votes) follows the same idea: every query is filtered by `req.organization.id`.
 
@@ -153,11 +161,36 @@ Locally, `pnpm db:up` runs MongoDB 8 in Docker as the single-node replica set `r
 
 Add a new email by adding a template. Do not build HTML in code.
 
+## Secrets
+
+`utils/crypto.ts` is the only place secrets are generated or hashed. All randomness comes from `crypto.randomInt`.
+
+| Helper                             | Produces                                                                                             |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `generateOtp()`                    | 6 digits, full range                                                                                 |
+| `generateVoterPassword()`          | 12 characters from a 54-character alphabet without look-alikes (`0 O o 1 l I S Z`)                   |
+| `generateSessionCode()`            | 8 Crockford Base32 characters as `XXXX-XXXX`. An identifier every voter is told, so it is not hashed |
+| `hashSecret()` / `compareSecret()` | bcrypt at cost 10 (`BCRYPT_COST`), everywhere including tests                                        |
+| `compareAgainstDummy()`            | a compare against a fixed hash, so a missing record costs as much as a wrong secret                  |
+
+## Rate limiting
+
+`utils/rate-limit.ts` wraps `express-rate-limit`. A limit hit throws `TooManyRequestsException` (429), so the error handler builds the body; the `RateLimit-*` (draft-7) and `Retry-After` headers are kept. Keys are `req.ip` (set `TRUST_PROXY` to the number of proxies in front of the API) or a function of the request.
+
+- A global backstop of 300 requests per 5 minutes per IP covers `/api`, except `/api/health`. It is off in tests.
+- The memory store counts per process. That is correct for one process only; scaling out needs a shared store (phase 5).
+- Tests reset every limiter after each test (`resetRateLimits()`).
+
+## Testing
+
+`pnpm test` runs Vitest. Tests drive `createApp()` over HTTP with supertest. `useTestDatabase()` gives each test file its own one-node in-memory replica set (so transactions work), wipes collections, the email outbox and rate limits after each test. `EMAIL_TRANSPORT=memory` captures email, and `lastLoginCode()` / `signIn()` in `test/support/` sign in through the real flow. Tests never need Docker or send email.
+
 ## Adding a feature module
 
 1. Create `src/modules/<feature>/` with `model`, `dto`, `service`, `controller`, `routes`. Copy the `organization` module's shape.
 2. Put indexes and uniqueness rules in the model. Integrity rules belong in the database where possible.
 3. Validate every request body with a DTO and `validator.validate(Dto)`.
 4. Scope every query to the signed-in organization.
-5. Mount the router in `src/routes.ts`.
-6. Update the status table in [project.md](project.md).
+5. Mount the router in `src/routes.ts`, and add `validateObjectId(...)` for id params.
+6. Write HTTP tests in `test/modules/<feature>/`.
+7. Update the status table in [project.md](project.md).

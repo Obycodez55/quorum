@@ -9,7 +9,6 @@ export class Validator {
             if (error.constraints) {
                 return Object.values(error.constraints);
             }
-            // Handle nested errors
             if (error.children && error.children.length > 0) {
                 return this.getErrors(error.children);
             }
