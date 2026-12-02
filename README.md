@@ -1,6 +1,8 @@
 # Quorum
 
-A multi-tenant online voting API. Organizations create elections, accredit voters by email, and run time-boxed votes with live results. This repo is the API only; the frontend lives in its own repo.
+A multi-tenant online voting API. Organizations create elections, accredit voters by email, and run time-boxed votes with live results. This repo is the API only. The voting, accreditation and live-results pages will live in a separate frontend repo, which is not published yet.
+
+**Status:** organizations, admin sign-in by emailed code, and voting sessions with their ballots are built (Phases 0 and 1). Accreditation, voting and live results are not started. The full status table is in [docs/project.md](docs/project.md#status).
 
 - **What and why:** [docs/project.md](docs/project.md): features, data model, security rules, status, open decisions
 - **How the code is organised:** [docs/architecture.md](docs/architecture.md)
@@ -42,13 +44,22 @@ Tests start their own in-memory MongoDB replica set and never need Docker or sen
 
 ## API at a glance
 
-| Method | Path                              | Auth      | Purpose                                                            |
-| ------ | --------------------------------- | --------- | ------------------------------------------------------------------ |
-| POST   | `/api/organizations`              | none      | Register an organization                                           |
-| POST   | `/api/auth/login`                 | none      | `{ email }` sends a code; `{ email, code }` signs in (sets cookie) |
-| POST   | `/api/auth/logout`                | signed in | Clear the session cookie                                           |
-| GET    | `/api/organizations/:id` or `/me` | owner     | Fetch your organization                                            |
-| PUT    | `/api/organizations/:id` or `/me` | owner     | Update name or description                                         |
-| DELETE | `/api/organizations/:id` or `/me` | owner     | Delete your organization                                           |
+| Method | Path                                 | Auth      | Purpose                                                                          |
+| ------ | ------------------------------------ | --------- | -------------------------------------------------------------------------------- |
+| GET    | `/api/health`                        | none      | Health check                                                                     |
+| GET    | `/api/openapi.json`                  | none      | The OpenAPI reference as JSON (Swagger UI at `/api/docs` in development)         |
+| POST   | `/api/organizations`                 | none      | Register an organization                                                         |
+| POST   | `/api/auth/login`                    | none      | `{ email }` sends a code; `{ email, code }` signs in (sets cookie)               |
+| POST   | `/api/auth/logout`                   | signed in | Clear the session cookie                                                         |
+| GET    | `/api/organizations/:id` or `/me`    | owner     | Fetch your organization                                                          |
+| PUT    | `/api/organizations/:id` or `/me`    | owner     | Update name or description                                                       |
+| DELETE | `/api/organizations/:id` or `/me`    | owner     | Delete your organization and its voting sessions                                 |
+| POST   | `/api/voting-sessions`               | signed in | Create a voting session with its positions and candidates                        |
+| GET    | `/api/voting-sessions`               | signed in | List your sessions, paged; filter by `status` (`upcoming`, `live`, `ended`)      |
+| GET    | `/api/voting-sessions/:id`           | signed in | Fetch a session with its ballot                                                  |
+| PATCH  | `/api/voting-sessions/:id`           | signed in | Change details or dates; once live, only title, description and a later end date |
+| PUT    | `/api/voting-sessions/:id/positions` | signed in | Replace the ballot while the session is upcoming                                 |
+| DELETE | `/api/voting-sessions/:id`           | signed in | Delete a session while it is upcoming                                            |
+| POST   | `/api/voting-sessions/:id/end`       | signed in | End a live session now                                                           |
 
-All responses look like `{ "status": "success" | "error", "message": "...", "data": ... }`.
+All responses look like `{ "status": "success" | "error", "message": "...", "data": ... }`, except `204` responses, which have no body. Request and response details, limits and error codes are in [docs/openapi.yaml](docs/openapi.yaml).
